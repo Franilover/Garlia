@@ -2922,6 +2922,7 @@ function SidebarLibros({
   selectedCapId,
   open,
   onCargarCapsLibro,
+  onCargarPartesLibro,
   onSelectCap,
   onDeleteCap,
   onNuevoCap,
