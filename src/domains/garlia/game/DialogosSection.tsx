@@ -122,110 +122,83 @@ interface DialogoDoc {
   rutina_contextual?: RutinaContextual[];
 }
 
-// ── Tipos v2 (contenido_narrativo.dialogos / temas) ──────────────────────────
-
-/** Una entrada en cualquier grupo de diálogos v2: equivale a Variante */
-interface DialogoV2 {
-  clave: string;
-  lineas: DialogoLinea[];
-  prioridad: number;
-  _condiciones?: Condicion[];
-  _operador_logico?: "AND" | "OR";
-  requisito_social?: RequisitoSocial;
-  requisito_contextual?: RequisitoContextual;
-  [key: string]: unknown;
-}
-
-/** Una entrada en temas v2: equivale a TemaConversacion */
-interface TemaV2 {
-  clave: string;
-  texto: string;
-  evento: string;
-  jugador: string;
-  respuesta: string;
-  respuesta_repetida?: string;
-  requiere_tema?: string;
-  requisito_social?: RequisitoSocial;
-  _condiciones?: Condicion[];
-  _operador_logico?: "AND" | "OR";
-  [key: string]: unknown;
-}
+// ── Tipos v3 (contenido_narrativo.dialogos_v3) ───────────────────────────────
 
 /**
- * Estructura v2 guardada en dialogo.contenido_narrativo
- * dialogos: diccionario de grupos, e.g. { saludo: [], cambio_estacion: [] }
- * temas:    diccionario de subgrupos, e.g. { preguntas: [], hablar: [] }
+ * Regla de condición tal como la guarda Supabase en dialogos_v3:
+ * { tipo, valor, operador, origen }
  */
-interface ContenidoNarrativoV2 {
-  version: 2;
-  dialogos: Record<string, DialogoV2[]>;
-  temas:    Record<string, TemaV2[]>;
+interface ReglaCondicionV3 {
+  tipo: "social" | "estacion" | "momento" | "lugar" | "actividad" | "mision" | string;
+  valor: string | number;
+  operador: "igual" | "mayor_igual" | "menor_igual" | "distinto" | string;
+  origen: string;   // e.g. "requisito_social.respeto_min"
 }
 
-// ── Tipos v3 (contenido_narrativo.dialogos_v3) — estructura real en Supabase ──
+/** Bloque de condiciones de una variante v3 */
+interface CondicionesV3 {
+  reglas: ReglaCondicionV3[];
+  operador: "AND" | "OR";
+}
 
-/**
- * Variante real en v3: usa condiciones.reglas[] en lugar de _condiciones[].
- * Se guarda en dialogo.contenido_narrativo.dialogos_v3.grupos.<grupo>.variantes[]
- */
+/** Una variante dentro de un grupo v3 */
 interface VarianteV3 {
   clave: string;
   lineas: DialogoLinea[];
   prioridad: number;
-  condiciones?: {
-    reglas: Array<{
-      tipo: string;
-      valor: string;
-      operador: string;
-      origen?: string;
-    }>;
-    operador: "AND" | "OR";
-  };
+  condiciones: CondicionesV3;
   requisito_social?: RequisitoSocial;
   requisito_contextual?: RequisitoContextual;
-  /** Condiciones del constructor visual (fuente del editor) */
-  _condiciones?: Condicion[];
-  _operador_logico?: "AND" | "OR";
   [key: string]: unknown;
 }
 
-/** Un grupo dentro de dialogos_v3 */
+/** Un grupo dentro de dialogos_v3.grupos */
 interface GrupoV3 {
   nombre: string;
   variantes: VarianteV3[];
 }
 
-/** Estructura dialogos_v3 que vive dentro de contenido_narrativo */
+/** Estructura completa de dialogos_v3 */
 interface DialogosV3 {
   version: 3;
   grupos: Record<string, GrupoV3>;
-  reglas_condiciones?: Record<string, unknown>;
+  reglas_condiciones: { combinacion: string; descripcion: string };
 }
 
-/**
- * El objeto completo contenido_narrativo tal como llega de Supabase.
- * Preserva tanto v2 (temas) como v3 (dialogos_v3).
- */
-interface ContenidoNarrativo {
-  version?: number;
-  version_dialogos?: number;
-  dialogos?: Record<string, DialogoV2[]>;   // v2 — obsoleto pero conservado
-  temas?: Record<string, TemaV2[]>;         // v2 — sigue en uso
-  dialogos_v3?: DialogosV3;                 // v3 — fuente de verdad para diálogos
-  estado_migracion?: string;
-  estado_migracion_dialogos_v3?: string;
-  configuracion_dialogos?: Record<string, unknown>;
-  [key: string]: unknown;
+/** Selector de condiciones disponible en configuracion_dialogos */
+interface SelectorConfig {
+  opciones: string[];
+  sin_seleccion?: string;
+  uso?: string;
+  origen?: string;
+}
+
+/** configuracion_dialogos por personaje */
+interface ConfigDialogos {
+  selectores: Record<string, SelectorConfig>;
+  reglas_seleccion: Record<string, unknown>;
 }
 
 /**
  * Vista plana interna — lo que el editor maneja en memoria.
- * Cada entrada lleva el grupo al que pertenece para poder guardar de vuelta.
+ * _grupo: clave del grupo en dialogos_v3.grupos (p.ej. "cambio_estacion")
  */
-// Para v3: EntradaDialogo usa el mismo shape que VarianteV3 + _grupo
 interface EntradaDialogo extends VarianteV3 { _grupo: string }
-// Para temas v2: EntradaTema usa TemaV2 + _grupo
-interface EntradaTema    extends TemaV2    { _grupo: string }
+
+/** Tema de conversación (preguntas / hablar) — igual que TemaConversacion */
+interface EntradaTema extends TemaConversacion { _grupo: string }
+
+/** Referencia completa al contenido_narrativo, tal cual está en Supabase */
+interface ContenidoNarrativoV3 {
+  version: number;
+  version_dialogos: number;
+  dialogos_v3: DialogosV3;
+  temas: Record<string, TemaConversacion[]>;
+  configuracion_dialogos?: ConfigDialogos;
+  estado_migracion?: string;
+  estado_migracion_dialogos_v3?: string;
+  [key: string]: unknown;
+}
 
 type EntryRef =
   | { type: "variante";          index: number }
@@ -233,9 +206,9 @@ type EntryRef =
   | { type: "respuesta_rutina";  index: number }
   | { type: "saludo_contextual"; index: number }
   | { type: "rutina_contextual"; index: number }
-  // v2
-  | { type: "dialogo_v2"; index: number }
-  | { type: "tema_v2";    index: number }
+  // v3 (estructura real en Supabase)
+  | { type: "dialogo_v3"; index: number }
+  | { type: "tema_v3";    index: number }
   | null;
 
 type PanelTab = "contenido" | "simulador" | "grafo";
@@ -308,12 +281,14 @@ function useSave() {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function reqKind(entry: Variante | TemaConversacion): "social" | "season" | "mixed" | "none" {
+function reqKind(entry: Variante | TemaConversacion | VarianteV3): "social" | "season" | "mixed" | "none" {
   const hasSeason =
-    "requisito_contextual" in entry &&
-    (entry as Variante).requisito_contextual?.estaciones?.length;
+    ("requisito_contextual" in entry && (entry as Variante).requisito_contextual?.estaciones?.length) ||
+    ("condiciones" in entry && (entry as VarianteV3).condiciones?.reglas?.some(r => r.tipo === "estacion"));
   const hasSocial =
-    entry.requisito_social && Object.keys(entry.requisito_social).length > 0;
+    (entry.requisito_social && Object.keys(entry.requisito_social).length > 0) ||
+    ("condiciones" in entry && (entry as VarianteV3).condiciones?.reglas?.some(r =>
+      ["respeto","confianza","amistad","afecto"].includes(String(r.tipo))));
   const condTypes = new Set((entry._condiciones ?? []).map((c: Condicion) => c.tipo));
   const condSocial = condTypes.has("social");
   const condSeason = condTypes.has("estacion");
@@ -1110,15 +1085,17 @@ export function DialogosSection() {
 
   // Sidebar — sin estados de colapso por grupo, ahora son dos tabs planas
 
-  /** "dialogos" = variantes/dialogos_v2; "temas" = temas_conversacion/temas_v2 */
+  /** "dialogos" = dialogos_v3.grupos aplanados; "temas" = contenido_narrativo.temas */
   const [sidebarFilter, setSidebarFilter] = useState<"dialogos" | "temas" | null>(null);
 
-  // v2 — datos planos derivados de contenido_narrativo
-  const [isV2,          setIsV2]          = useState(false);
-  const [dialogosV2,    setDialogosV2]    = useState<EntradaDialogo[]>([]);
-  const [temasV2,       setTemasV2]       = useState<EntradaTema[]>([]);
-  /** Referencia cruda al contenido_narrativo completo para guardar de vuelta (v2 y v3) */
-  const cnV2Ref = useRef<ContenidoNarrativo | null>(null);
+  // v3 — datos planos derivados de contenido_narrativo.dialogos_v3
+  const [isV3,          setIsV3]          = useState(false);
+  const [dialogosV3,    setDialogosV3]    = useState<EntradaDialogo[]>([]);
+  const [temasV3,       setTemasV3]       = useState<EntradaTema[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [configDialogos,setConfigDialogos]= useState<ConfigDialogos | null>(null);
+  /** Referencia cruda al contenido_narrativo v3 para guardar de vuelta */
+  const cnV3Ref = useRef<ContenidoNarrativoV3 | null>(null);
 
 
 
@@ -1218,66 +1195,47 @@ export function DialogosSection() {
     setSelRowId(row.id);
     setSelEntry(null);
     const raw = row.dialogo;
-    // row.dialogo puede ser: array wrapper [ {...} ], objeto directo {...}, o null
+    // row.dialogo es siempre un objeto directo (no array) en la estructura actual
     const doc: any = Array.isArray(raw) ? (raw[0] ?? {}) : (raw ?? {});
+    const cn = doc.contenido_narrativo as ContenidoNarrativoV3 | undefined;
 
-    const cn = doc.contenido_narrativo as ContenidoNarrativo | undefined;
+    // ── v3: fuente de verdad = contenido_narrativo.dialogos_v3 ───────────────
+    if (cn?.dialogos_v3?.version === 3) {
+      setIsV3(true);
+      cnV3Ref.current = cn;
+      setConfigDialogos(cn.configuracion_dialogos ?? null);
 
-    // ── Detectar v3 (dialogos_v3.grupos) — fuente de verdad actual ───────────
-    const dv3 = cn?.dialogos_v3;
-    if (dv3 && typeof dv3.grupos === "object") {
-      setIsV2(true);  // isV2 = "modo agrupado" (v2 o v3)
-      cnV2Ref.current = cn!;
-
-      // Aplanar grupos: { principal: { variantes: [...] }, sin_clasificar: {...}, ... }
-      const dv2: EntradaDialogo[] = [];
-      for (const [grupo, grupoData] of Object.entries(dv3.grupos)) {
-        const variantes = toArray<VarianteV3>(grupoData.variantes);
-        for (const v of variantes) {
-          // Mapear condiciones.reglas[] → _condiciones[] para el editor visual
-          const condVisual: Condicion[] = (v._condiciones ?? []);
-          dv2.push({ ...v, _grupo: grupo, _condiciones: condVisual });
+      // Aplanar grupos → lista plana con _grupo para saber dónde guardar
+      const dv3: EntradaDialogo[] = [];
+      for (const [grupoKey, grupo] of Object.entries(cn.dialogos_v3.grupos)) {
+        for (const v of (grupo.variantes ?? [])) {
+          // Normalizar condiciones: si no tiene .condiciones, inicializar vacío
+          const vNorm: VarianteV3 = {
+            ...v,
+            condiciones: v.condiciones ?? { reglas: [], operador: "AND" },
+          };
+          dv3.push({ ...vNorm, _grupo: grupoKey });
         }
       }
+      setDialogosV3(dv3);
 
-      // Temas siguen en cn.temas (v2)
-      const tv2: EntradaTema[] = [];
-      for (const [grupo, entries] of Object.entries(cn?.temas ?? {})) {
-        for (const e of toArray<TemaV2>(entries)) {
-          tv2.push({ ...e, _grupo: grupo });
+      // Temas: contenido_narrativo.temas { preguntas[], hablar[] }
+      const tv3: EntradaTema[] = [];
+      for (const [grupoKey, entries] of Object.entries(cn.temas ?? {})) {
+        for (const t of toArray<TemaConversacion>(entries)) {
+          tv3.push({ ...t, _grupo: grupoKey });
         }
       }
-
-      setDialogosV2(dv2);
-      setTemasV2(tv2);
-      setDialogo(null);
-
-    // ── Detectar v2 legacy (cn.dialogos plano, sin dialogos_v3) ─────────────
-    } else if (cn && cn.version === 2) {
-      setIsV2(true);
-      cnV2Ref.current = cn;
-      const dv2: EntradaDialogo[] = [];
-      for (const [grupo, entries] of Object.entries(cn.dialogos ?? {})) {
-        for (const e of toArray<DialogoV2>(entries)) {
-          dv2.push({ ...e, _grupo: grupo } as EntradaDialogo);
-        }
-      }
-      const tv2: EntradaTema[] = [];
-      for (const [grupo, entries] of Object.entries(cn.temas ?? {})) {
-        for (const e of toArray<TemaV2>(entries)) {
-          tv2.push({ ...e, _grupo: grupo });
-        }
-      }
-      setDialogosV2(dv2);
-      setTemasV2(tv2);
+      setTemasV3(tv3);
       setDialogo(null);
 
     } else {
-      // ── v1 (retrocompatibilidad) ─────────────────────────────────────────
-      setIsV2(false);
-      cnV2Ref.current = null;
-      setDialogosV2([]);
-      setTemasV2([]);
+      // ── Fallback v1 (retrocompatibilidad) ───────────────────────────────────
+      setIsV3(false);
+      cnV3Ref.current = null;
+      setDialogosV3([]);
+      setTemasV3([]);
+      setConfigDialogos(null);
       setDialogo({
         variantes:            toArray<Variante>(doc.variantes),
         temas_conversacion:   toArray<TemaConversacion>(doc.temas_conversacion),
@@ -1294,29 +1252,37 @@ export function DialogosSection() {
   const crearDialogos = async () => {
     if (!selPjId) return;
     setCreating(true);
-    // Crear con estructura v3 (dialogos_v3.grupos) + temas v2
+    // Crear con estructura v3
+    const varianteVacia: VarianteV3 = {
+      clave: "principal",
+      lineas: [{ texto: "", hablante: "" }],
+      prioridad: 0,
+      condiciones: { reglas: [], operador: "AND" },
+    };
     const docVacio = {
       contenido_narrativo: {
         version: 2,
         version_dialogos: 3,
-        temas: {
-          preguntas: [],
-          hablar:    [],
-        },
         dialogos_v3: {
           version: 3,
           grupos: {
-            principal:       { nombre: "Principal",         variantes: [{ clave: "principal", lineas: [{ texto: "", hablante: "" }], prioridad: 0, condiciones: { reglas: [], operador: "AND" } }] },
+            principal:       { nombre: "Principal",         variantes: [varianteVacia] },
             sin_clasificar:  { nombre: "Sin clasificar",    variantes: [] },
-            saludo:          { nombre: "Saludo",            variantes: [] },
-            despedida:       { nombre: "Despedida",         variantes: [] },
-            amistad:         { nombre: "Amistad",           variantes: [] },
-            invitaciones:    { nombre: "Invitaciones",      variantes: [] },
             cambio_estacion: { nombre: "Cambio de estación",variantes: [] },
           },
-          reglas_condiciones: { combinacion: "AND" },
+          reglas_condiciones: { combinacion: "AND", descripcion: "Todas las reglas deben cumplirse." },
         } as DialogosV3,
-      } as ContenidoNarrativo,
+        temas: { preguntas: [], hablar: [] },
+        configuracion_dialogos: {
+          selectores: {
+            momento:  { opciones: ["Mañana","Mediodía","Tarde","Noche"],       sin_seleccion: "cualquiera" },
+            lugar:    { opciones: ["Plaza","Hogar","Caminando","Otro"],         sin_seleccion: "cualquiera" },
+            actividad:{ opciones: ["Libre","Trabajando","Descanso"],            sin_seleccion: "cualquiera" },
+            estacion: { opciones: [], uso: "solo_cambio_estacion", origen: "calendario_estaciones.nombre" },
+          },
+          reglas_seleccion: { elegir_prioridad_mas_alta: true, evitar_repeticion_inmediata: true },
+        } as ConfigDialogos,
+      } as ContenidoNarrativoV3,
     };
     const { data, error: err } = await supabase
       .from("dialogos_game")
@@ -1386,21 +1352,60 @@ export function DialogosSection() {
     pickTema(t, idx);
   };
 
-  // ── v2 pick/add ───────────────────────────────────────────────────────────────
+  // ── v3 pick/add ───────────────────────────────────────────────────────────────
 
-  const pickDialogoV2 = (d: EntradaDialogo, idx: number) => {
-    setSelEntry({ type: "dialogo_v2", index: idx });
+  /**
+   * Convierte condiciones.reglas (formato Supabase) al formato interno Condicion[]
+   * para que el CondicionBuilder las pueda mostrar y editar.
+   */
+  const reglasToCondiciones = (reglas: ReglaCondicionV3[]): Condicion[] =>
+    reglas.map((r, i) => ({
+      id:       `r_${i}_${r.tipo}`,
+      tipo:     r.tipo === "respeto" || r.tipo === "confianza" || r.tipo === "amistad" || r.tipo === "afecto"
+                  ? "social"
+                  : r.tipo === "estacion"  ? "estacion"
+                  : r.tipo === "momento"   ? "hora"
+                  : r.tipo === "mision"    ? "mision"
+                  : "social",
+      campo:    String(r.tipo),
+      operador: r.operador === "mayor_igual" ? ">="
+                : r.operador === "menor_igual" ? "<="
+                : r.operador === "distinto"    ? "!="
+                : "==",
+      valor:    String(r.valor),
+    }));
+
+  /**
+   * Convierte Condicion[] (formato interno) de vuelta a ReglaCondicionV3[]
+   * para guardar en Supabase.
+   */
+  const condicionesToReglas = (conds: Condicion[]): ReglaCondicionV3[] =>
+    conds.map(c => ({
+      tipo:     c.campo,
+      valor:    isNaN(Number(c.valor)) ? c.valor : Number(c.valor),
+      operador: c.operador === ">=" ? "mayor_igual"
+                : c.operador === "<=" ? "menor_igual"
+                : c.operador === "!=" ? "distinto"
+                : "igual",
+      origen:   c.tipo === "social"  ? `requisito_social.${c.campo}_min`
+                : c.tipo === "estacion" ? "requisito_contextual.estaciones"
+                : `condicion.${c.campo}`,
+    }));
+
+  const pickDialogoV3 = (d: EntradaDialogo, idx: number) => {
+    setSelEntry({ type: "dialogo_v3", index: idx });
     setPanelTab("contenido");
     setVClave(d.clave);
     setVPrio(d.prioridad ?? 0);
     setVLineas(JSON.parse(JSON.stringify(d.lineas ?? [])));
-    setVCondiciones(JSON.parse(JSON.stringify(d._condiciones ?? [])));
-    setVOpLogico(d._operador_logico ?? "AND");
+    // Convertir condiciones.reglas → Condicion[] para el CondicionBuilder
+    setVCondiciones(reglasToCondiciones(d.condiciones?.reglas ?? []));
+    setVOpLogico(d.condiciones?.operador ?? "AND");
     setIsDirty(false);
   };
 
-  const pickTemaV2 = (t: EntradaTema, idx: number) => {
-    setSelEntry({ type: "tema_v2", index: idx });
+  const pickTemaV3 = (t: EntradaTema, idx: number) => {
+    setSelEntry({ type: "tema_v3", index: idx });
     setPanelTab("contenido");
     setTClave(t.clave);
     setTTexto(t.texto ?? "");
@@ -1409,32 +1414,34 @@ export function DialogosSection() {
     setTRespuesta(t.respuesta ?? "");
     setTRespRep(t.respuesta_repetida ?? "");
     setTRequiereTema(t.requiere_tema ?? "");
+    // Temas no tienen condiciones.reglas en la estructura actual; usar _condiciones si existen
     setTCondiciones(JSON.parse(JSON.stringify(t._condiciones ?? [])));
     setTOpLogico(t._operador_logico ?? "AND");
     setIsDirty(false);
   };
 
-  const addDialogoV2 = () => {
-    const idx = dialogosV2.length;
+  const addDialogoV3 = (grupo = "principal") => {
+    const idx = dialogosV3.length;
     const d: EntradaDialogo = {
-      _grupo: "principal",
-      clave: `dialogo_${Date.now()}`,
+      _grupo: grupo,
+      clave: `variante_${Date.now()}`,
       lineas: [{ texto: "", hablante: "" }],
       prioridad: 0,
+      condiciones: { reglas: [], operador: "AND" },
     };
-    setDialogosV2(prev => [...prev, d]);
-    pickDialogoV2(d, idx);
+    setDialogosV3(prev => [...prev, d]);
+    pickDialogoV3(d, idx);
   };
 
-  const addTemaV2 = () => {
-    const idx = temasV2.length;
+  const addTemaV3 = (grupo = "preguntas") => {
+    const idx = temasV3.length;
     const t: EntradaTema = {
-      _grupo: "preguntas",
+      _grupo: grupo,
       clave: `tema_${Date.now()}`,
       texto: "", evento: "", jugador: "", respuesta: "",
     };
-    setTemasV2(prev => [...prev, t]);
-    pickTemaV2(t, idx);
+    setTemasV3(prev => [...prev, t]);
+    pickTemaV3(t, idx);
   };
 
   // ── RespuestaRutina pick/add ──────────────────────────────────────────────────
@@ -1505,107 +1512,93 @@ export function DialogosSection() {
   const save = () => run(async () => {
     if (!selEntry || !selPjId) return;
 
-    // ── Guardar v2 ──────────────────────────────────────────────────────────
-    if (selEntry.type === "dialogo_v2" || selEntry.type === "tema_v2") {
-      if (!cnV2Ref.current) return;
-      const cn: ContenidoNarrativo = JSON.parse(JSON.stringify(cnV2Ref.current));
+    // ── Guardar v3 ──────────────────────────────────────────────────────────
+    if (selEntry.type === "dialogo_v3" || selEntry.type === "tema_v3") {
+      if (!cnV3Ref.current) return;
+      const cn: ContenidoNarrativoV3 = JSON.parse(JSON.stringify(cnV3Ref.current));
 
-      if (selEntry.type === "dialogo_v2") {
-        const original = dialogosV2[selEntry.index];
+      if (selEntry.type === "dialogo_v3") {
+        const original = dialogosV3[selEntry.index];
+
+        // Convertir Condicion[] → ReglaCondicionV3[] para Supabase
+        const reglas = condicionesToReglas(vCondiciones);
+
+        // Derivar requisito_social y requisito_contextual desde las condiciones
         const socialConds = vCondiciones.filter(c => c.tipo === "social");
         const reqSocial: RequisitoSocial = {};
         for (const c of socialConds) {
-          if (c.campo === "amistad")   reqSocial.amistad_min   = Number(c.valor);
-          if (c.campo === "confianza") reqSocial.confianza_min = Number(c.valor);
           if (c.campo === "respeto")   reqSocial.respeto_min   = Number(c.valor);
+          if (c.campo === "confianza") reqSocial.confianza_min = Number(c.valor);
+          if (c.campo === "amistad")   reqSocial.amistad_min   = Number(c.valor);
           if (c.campo === "afecto")    reqSocial.afecto_min    = Number(c.valor);
         }
-        const estConds = vCondiciones.filter(c => c.tipo === "estacion").map(c => c.campo);
-        const updated: EntradaDialogo = {
-          ...original,
+        const estConds = vCondiciones.filter(c => c.tipo === "estacion").map(c => c.valor);
+
+        const updated: VarianteV3 = {
           clave:     vClave,
           lineas:    vLineas,
           prioridad: vPrio,
-          _condiciones:     vCondiciones,
-          _operador_logico: vOpLogico,
-          ...(Object.keys(reqSocial).length ? { requisito_social: reqSocial } : { requisito_social: undefined }),
-          ...(estConds.length ? { requisito_contextual: { estaciones: estConds } } : { requisito_contextual: undefined }),
+          condiciones: { reglas, operador: vOpLogico },
+          ...(Object.keys(reqSocial).length     ? { requisito_social: reqSocial }                : {}),
+          ...(estConds.length                   ? { requisito_contextual: { estaciones: estConds } } : {}),
         };
-        // Actualizar lista plana
-        const newList = [...dialogosV2];
-        newList[selEntry.index] = updated;
-        setDialogosV2(newList);
 
-        // ── Reconstruir: v3 (dialogos_v3.grupos) tiene prioridad ───────────
-        if (cn.dialogos_v3?.grupos) {
-          // Preservar metadatos del grupo (nombre, etc.) — solo reemplazamos variantes
-          const newGrupos: Record<string, GrupoV3> = {};
-          // Inicializar con grupos existentes (preserva grupos vacíos)
-          for (const [gk, gv] of Object.entries(cn.dialogos_v3.grupos)) {
-            newGrupos[gk] = { ...gv, variantes: [] };
+        // Actualizar lista plana en memoria
+        const newList = [...dialogosV3];
+        newList[selEntry.index] = { ...updated, _grupo: original._grupo };
+        setDialogosV3(newList);
+
+        // Reconstruir cn.dialogos_v3.grupos
+        const grupos: Record<string, GrupoV3> = {};
+        for (const e of newList) {
+          const { _grupo, ...rest } = e;
+          if (!grupos[_grupo]) {
+            // Preservar nombre del grupo original
+            const nombreOriginal = cn.dialogos_v3.grupos[_grupo]?.nombre ?? _grupo;
+            grupos[_grupo] = { nombre: nombreOriginal, variantes: [] };
           }
-          for (const e of newList) {
-            const { _grupo, _condiciones, _operador_logico, ...rest } = e;
-            // Asegurar que el grupo existe
-            if (!newGrupos[_grupo]) {
-              newGrupos[_grupo] = { nombre: _grupo.replace(/_/g, " "), variantes: [] };
-            }
-            const variante: VarianteV3 = {
-              ...rest as VarianteV3,
-              _condiciones,
-              _operador_logico,
-            };
-            newGrupos[_grupo].variantes.push(variante);
-          }
-          cn.dialogos_v3 = { ...cn.dialogos_v3, grupos: newGrupos };
-        } else {
-          // Fallback: escribir a cn.dialogos (v2 legacy)
-          const grupos: Record<string, DialogoV2[]> = {};
-          for (const e of newList) {
-            const { _grupo, ...rest } = e;
-            grupos[_grupo] = [...(grupos[_grupo] ?? []), rest as DialogoV2];
-          }
-          cn.dialogos = grupos;
+          grupos[_grupo].variantes.push(rest as VarianteV3);
         }
+        cn.dialogos_v3 = { ...cn.dialogos_v3, grupos };
       }
 
-      if (selEntry.type === "tema_v2") {
-        const original = temasV2[selEntry.index];
+      if (selEntry.type === "tema_v3") {
+        const original = temasV3[selEntry.index];
         const socialConds = tCondiciones.filter(c => c.tipo === "social");
         const reqSocial: RequisitoSocial = {};
         for (const c of socialConds) {
-          if (c.campo === "amistad")   reqSocial.amistad_min   = Number(c.valor);
-          if (c.campo === "confianza") reqSocial.confianza_min = Number(c.valor);
           if (c.campo === "respeto")   reqSocial.respeto_min   = Number(c.valor);
+          if (c.campo === "confianza") reqSocial.confianza_min = Number(c.valor);
+          if (c.campo === "amistad")   reqSocial.amistad_min   = Number(c.valor);
           if (c.campo === "afecto")    reqSocial.afecto_min    = Number(c.valor);
         }
         const updated: EntradaTema = {
           ...original,
-          clave:    tClave,
-          texto:    tTexto,
-          evento:   tEvento,
-          jugador:  tJugador,
+          clave:     tClave,
+          texto:     tTexto,
+          evento:    tEvento,
+          jugador:   tJugador,
           respuesta: tRespuesta,
-          _condiciones:    tCondiciones,
+          _condiciones:     tCondiciones,
           _operador_logico: tOpLogico,
-          ...(tRespRep      ? { respuesta_repetida: tRespRep }  : { respuesta_repetida: undefined }),
-          ...(tRequiereTema ? { requiere_tema: tRequiereTema }   : { requiere_tema: undefined }),
+          ...(tRespRep      ? { respuesta_repetida: tRespRep }         : { respuesta_repetida: undefined }),
+          ...(tRequiereTema ? { requiere_tema:       tRequiereTema }    : { requiere_tema:       undefined }),
           ...(Object.keys(reqSocial).length ? { requisito_social: reqSocial } : { requisito_social: undefined }),
         };
-        const newList = [...temasV2];
+        const newList = [...temasV3];
         newList[selEntry.index] = updated;
-        setTemasV2(newList);
-        const grupos: Record<string, TemaV2[]> = {};
+        setTemasV3(newList);
+
+        // Reconstruir cn.temas
+        const temas: Record<string, TemaConversacion[]> = {};
         for (const e of newList) {
           const { _grupo, ...rest } = e;
-          grupos[_grupo] = [...(grupos[_grupo] ?? []), rest as TemaV2];
+          temas[_grupo] = [...(temas[_grupo] ?? []), rest as TemaConversacion];
         }
-        cn.temas = grupos;
+        cn.temas = temas;
       }
 
-      cnV2Ref.current = cn;
-      // Preservar el wrapper del doc original (que contiene variantes v1, etc.)
-      // El payload es el doc completo con contenido_narrativo actualizado
+      cnV3Ref.current = cn;
       const { error: err } = await supabase
         .from("dialogos_game")
         .update({ dialogo: { contenido_narrativo: cn } })
@@ -1739,12 +1732,12 @@ export function DialogosSection() {
 
   const descartar = () => {
     if (!selEntry) return;
-    if (selEntry.type === "dialogo_v2") {
-      pickDialogoV2(dialogosV2[selEntry.index], selEntry.index);
+    if (selEntry.type === "dialogo_v3") {
+      pickDialogoV3(dialogosV3[selEntry.index], selEntry.index);
       return;
     }
-    if (selEntry.type === "tema_v2") {
-      pickTemaV2(temasV2[selEntry.index], selEntry.index);
+    if (selEntry.type === "tema_v3") {
+      pickTemaV3(temasV3[selEntry.index], selEntry.index);
       return;
     }
     if (!dialogo) return;
@@ -1768,51 +1761,38 @@ export function DialogosSection() {
     if (!selEntry || !selRowId) return;
     if (!confirm("¿Eliminar esta entrada?")) return;
 
-    // ── v2/v3 delete ─────────────────────────────────────────────────────────
-    if (selEntry.type === "dialogo_v2") {
-      const newList = dialogosV2.filter((_, i) => i !== selEntry.index);
-      setDialogosV2(newList);
+    // ── v3 delete ────────────────────────────────────────────────────────────
+    if (selEntry.type === "dialogo_v3") {
+      const newList = dialogosV3.filter((_, i) => i !== selEntry.index);
+      setDialogosV3(newList);
       setSelEntry(null);
-      if (cnV2Ref.current) {
-        const cn: ContenidoNarrativo = JSON.parse(JSON.stringify(cnV2Ref.current));
-        if (cn.dialogos_v3?.grupos) {
-          // v3: reconstruir grupos preservando metadatos
-          const newGrupos: Record<string, GrupoV3> = {};
-          for (const [gk, gv] of Object.entries(cn.dialogos_v3.grupos)) {
-            newGrupos[gk] = { ...gv, variantes: [] };
-          }
-          for (const e of newList) {
-            const { _grupo, _condiciones, _operador_logico, ...rest } = e;
-            if (!newGrupos[_grupo]) newGrupos[_grupo] = { nombre: _grupo.replace(/_/g, " "), variantes: [] };
-            newGrupos[_grupo].variantes.push({ ...rest as VarianteV3, _condiciones, _operador_logico });
-          }
-          cn.dialogos_v3 = { ...cn.dialogos_v3, grupos: newGrupos };
-        } else {
-          const grupos: Record<string, DialogoV2[]> = {};
-          for (const e of newList) {
-            const { _grupo, ...rest } = e;
-            grupos[_grupo] = [...(grupos[_grupo] ?? []), rest as DialogoV2];
-          }
-          cn.dialogos = grupos;
+      if (cnV3Ref.current) {
+        const cn: ContenidoNarrativoV3 = JSON.parse(JSON.stringify(cnV3Ref.current));
+        const grupos: Record<string, GrupoV3> = {};
+        for (const e of newList) {
+          const { _grupo, ...rest } = e;
+          if (!grupos[_grupo]) grupos[_grupo] = { nombre: cn.dialogos_v3.grupos[_grupo]?.nombre ?? _grupo, variantes: [] };
+          grupos[_grupo].variantes.push(rest as VarianteV3);
         }
-        cnV2Ref.current = cn;
+        cn.dialogos_v3 = { ...cn.dialogos_v3, grupos };
+        cnV3Ref.current = cn;
         await supabase.from("dialogos_game").update({ dialogo: { contenido_narrativo: cn } }).eq("id", selRowId);
       }
       return;
     }
-    if (selEntry.type === "tema_v2") {
-      const newList = temasV2.filter((_, i) => i !== selEntry.index);
-      setTemasV2(newList);
+    if (selEntry.type === "tema_v3") {
+      const newList = temasV3.filter((_, i) => i !== selEntry.index);
+      setTemasV3(newList);
       setSelEntry(null);
-      if (cnV2Ref.current) {
-        const cn: ContenidoNarrativo = JSON.parse(JSON.stringify(cnV2Ref.current));
-        const grupos: Record<string, TemaV2[]> = {};
+      if (cnV3Ref.current) {
+        const cn: ContenidoNarrativoV3 = JSON.parse(JSON.stringify(cnV3Ref.current));
+        const temas: Record<string, TemaConversacion[]> = {};
         for (const e of newList) {
           const { _grupo, ...rest } = e;
-          grupos[_grupo] = [...(grupos[_grupo] ?? []), rest as TemaV2];
+          temas[_grupo] = [...(temas[_grupo] ?? []), rest as TemaConversacion];
         }
-        cn.temas = grupos;
-        cnV2Ref.current = cn;
+        cn.temas = temas;
+        cnV3Ref.current = cn;
         await supabase.from("dialogos_game").update({ dialogo: { contenido_narrativo: cn } }).eq("id", selRowId);
       }
       return;
@@ -1855,7 +1835,7 @@ export function DialogosSection() {
   const filteredT  = temas.map((t, i) => ({ t, i }))
     .filter(({ t }) => !q || t.clave.includes(q) || t.texto?.includes(q));
 
-  type EntryType = "variante" | "tema" | "respuesta_rutina" | "saludo_contextual" | "rutina_contextual" | "dialogo_v2" | "tema_v2";
+  type EntryType = "variante" | "tema" | "respuesta_rutina" | "saludo_contextual" | "rutina_contextual" | "dialogo_v3" | "tema_v3";
   const isActive = (type: EntryType, idx: number) =>
     selEntry?.type === type && selEntry.index === idx;
 
@@ -1996,16 +1976,16 @@ export function DialogosSection() {
               sidebarFilter === "temas" ? "temas" : "dialogos";
 
             // ── v2: Diálogos ─────────────────────────────────────────────────
-            if (isV2 && grupoActivo === "dialogos") {
+            if (isV3 && grupoActivo === "dialogos") {
               const grupos: Record<string, { d: EntradaDialogo; i: number }[]> = {};
-              dialogosV2.forEach((d, i) => {
+              dialogosV3.forEach((d, i) => {
                 if (q && !d.clave.toLowerCase().includes(q.toLowerCase())) return;
                 grupos[d._grupo] = [...(grupos[d._grupo] ?? []), { d, i }];
               });
               const grupoKeys = Object.keys(grupos);
               return (
                 <div className="py-1">
-                  {dialogosV2.length === 0 && (
+                  {dialogosV3.length === 0 && (
                     <p className="text-xs text-center py-8" style={{ color: MUTED }}>
                       {q ? "Sin coincidencias" : "Sin diálogos"}
                     </p>
@@ -2014,14 +1994,14 @@ export function DialogosSection() {
                     <div key={gk}>
                       {grupoKeys.length > 1 && (
                         <div className="px-3 pt-3 pb-1 text-[9px] font-bold uppercase tracking-widest" style={{ color: MUTED }}>
-                          {gk.replace(/_/g, " ")}
+                          {cnV3Ref.current?.dialogos_v3?.grupos[gk]?.nombre ?? gk.replace(/_/g, " ")}
                         </div>
                       )}
                       {grupos[gk].map(({ d, i }) => {
-                        const kind   = reqKind(d as unknown as Variante);
-                        const active = isActive("dialogo_v2", i);
+                        const kind   = reqKind(d as VarianteV3);
+                        const active = isActive("dialogo_v3", i);
                         return (
-                          <button key={d.clave + i} type="button" onClick={() => pickDialogoV2(d, i)}
+                          <button key={d.clave + i} type="button" onClick={() => pickDialogoV3(d, i)}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors"
                             style={{ background: active ? "color-mix(in srgb, var(--primary) 8%, transparent)" : "transparent", borderLeft: active ? "2px solid var(--primary)" : "2px solid transparent" }}>
                             <div style={{ width: 7, height: 7, borderRadius: "50%", background: DOT_COLOR[kind], flexShrink: 0 }} />
@@ -2043,7 +2023,7 @@ export function DialogosSection() {
                       })}
                     </div>
                   ))}
-                  <button type="button" onClick={addDialogoV2}
+                  <button type="button" onClick={addDialogoV3}
                     className="w-full flex items-center gap-2 px-3 py-2 text-left"
                     style={{ color: MUTED, borderTop: BORDER, marginTop: 4 }}>
                     <Plus size={11} /><span className="text-[11px]">Nuevo diálogo</span>
@@ -2053,16 +2033,16 @@ export function DialogosSection() {
             }
 
             // ── v2: Temas ────────────────────────────────────────────────────
-            if (isV2 && grupoActivo === "temas") {
+            if (isV3 && grupoActivo === "temas") {
               const grupos: Record<string, { t: EntradaTema; i: number }[]> = {};
-              temasV2.forEach((t, i) => {
+              temasV3.forEach((t, i) => {
                 if (q && !t.clave.toLowerCase().includes(q.toLowerCase()) && !t.texto?.toLowerCase().includes(q.toLowerCase())) return;
                 grupos[t._grupo] = [...(grupos[t._grupo] ?? []), { t, i }];
               });
               const grupoKeys = Object.keys(grupos);
               return (
                 <div className="py-1">
-                  {temasV2.length === 0 && <p className="text-xs text-center py-8" style={{ color: MUTED }}>Sin temas</p>}
+                  {temasV3.length === 0 && <p className="text-xs text-center py-8" style={{ color: MUTED }}>Sin temas</p>}
                   {grupoKeys.map(gk => (
                     <div key={gk}>
                       {grupoKeys.length > 1 && (
@@ -2072,9 +2052,9 @@ export function DialogosSection() {
                       )}
                       {grupos[gk].map(({ t, i }) => {
                         const kind   = reqKind(t as unknown as TemaConversacion);
-                        const active = isActive("tema_v2", i);
+                        const active = isActive("tema_v3", i);
                         return (
-                          <button key={t.clave + i} type="button" onClick={() => pickTemaV2(t, i)}
+                          <button key={t.clave + i} type="button" onClick={() => pickTemaV3(t, i)}
                             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors"
                             style={{ background: active ? "color-mix(in srgb, var(--primary) 8%, transparent)" : "transparent", borderLeft: active ? "2px solid var(--primary)" : "2px solid transparent" }}>
                             <div style={{ width: 7, height: 7, borderRadius: "50%", background: DOT_COLOR[kind], flexShrink: 0 }} />
@@ -2095,7 +2075,7 @@ export function DialogosSection() {
                       })}
                     </div>
                   ))}
-                  <button type="button" onClick={addTemaV2}
+                  <button type="button" onClick={addTemaV3}
                     className="w-full flex items-center gap-2 px-3 py-2 text-left"
                     style={{ color: MUTED, borderTop: BORDER, marginTop: 4 }}>
                     <Plus size={11} /><span className="text-[11px]">Nuevo tema</span>
@@ -2293,20 +2273,18 @@ export function DialogosSection() {
                 />
               )}
               <span className="text-sm font-bold truncate" style={{ color: "var(--primary)" }}>
-                {selEntry.type === "variante"           ? vClave
-                 : selEntry.type === "tema"             ? tClave
-                 : selEntry.type === "dialogo_v2"       ? vClave
-                 : selEntry.type === "tema_v2"          ? tClave
-                 : selEntry.type === "respuesta_rutina" ? rrClave
-                 : selEntry.type === "saludo_contextual"? scClave
+                {["variante","dialogo_v3"].includes(selEntry.type)        ? vClave
+                 : ["tema","tema_v3"].includes(selEntry.type)              ? tClave
+                 : selEntry.type === "respuesta_rutina"                   ? rrClave
+                 : selEntry.type === "saludo_contextual"                  ? scClave
                  : rcClave}
               </span>
               {(() => {
                 const cfg: Record<string, { bg: string; fg: string; label: string }> = {
                   variante:          { bg: `color-mix(in srgb, ${C_SOCIAL} 15%, transparent)`,  fg: `color-mix(in srgb, ${C_SOCIAL} 85%, var(--primary))`,  label: "diálogo" },
-                  dialogo_v2:        { bg: `color-mix(in srgb, ${C_SOCIAL} 15%, transparent)`,  fg: `color-mix(in srgb, ${C_SOCIAL} 85%, var(--primary))`,  label: "diálogo" },
+                  dialogo_v3:        { bg: `color-mix(in srgb, ${C_SOCIAL} 15%, transparent)`,  fg: `color-mix(in srgb, ${C_SOCIAL} 85%, var(--primary))`,  label: "diálogo v3" },
                   tema:              { bg: `color-mix(in srgb, ${C_MIXED} 15%, transparent)`,   fg: `color-mix(in srgb, ${C_MIXED} 85%, var(--primary))`,   label: "tema" },
-                  tema_v2:           { bg: `color-mix(in srgb, ${C_MIXED} 15%, transparent)`,   fg: `color-mix(in srgb, ${C_MIXED} 85%, var(--primary))`,   label: "tema" },
+                  tema_v3:           { bg: `color-mix(in srgb, ${C_MIXED} 15%, transparent)`,   fg: `color-mix(in srgb, ${C_MIXED} 85%, var(--primary))`,   label: "tema" },
                   respuesta_rutina:  { bg: `color-mix(in srgb, ${C_SUCCESS} 15%, transparent)`, fg: `color-mix(in srgb, ${C_SUCCESS} 85%, var(--primary))`, label: "rutina" },
                   saludo_contextual: { bg: `color-mix(in srgb, ${C_SEASON} 15%, transparent)`,  fg: `color-mix(in srgb, ${C_SEASON} 85%, var(--primary))`,  label: "saludo" },
                   rutina_contextual: { bg: `color-mix(in srgb, ${C_MIXED} 15%, transparent)`,   fg: `color-mix(in srgb, ${C_MIXED} 85%, var(--primary))`,   label: "rutina ctx" },
@@ -2406,7 +2384,7 @@ export function DialogosSection() {
           >
 
             {/* ── PESTAÑA: CONTENIDO ── */}
-            {panelTab === "contenido" && (selEntry.type === "variante" || selEntry.type === "dialogo_v2") && (
+            {panelTab === "contenido" && (["variante","dialogo_v3"].includes(selEntry.type)) && (
               <VarianteContenido
                 clave={vClave}           onClave={v => { setVClave(v);         markDirty(); }}
                 prioridad={vPrio}        onPrioridad={v => { setVPrio(v);      markDirty(); }}
@@ -2417,7 +2395,7 @@ export function DialogosSection() {
               />
             )}
 
-            {panelTab === "contenido" && (selEntry.type === "tema" || selEntry.type === "tema_v2") && (
+            {panelTab === "contenido" && (["tema","tema_v3"].includes(selEntry.type)) && (
               <TemaContenido
                 clave={tClave}            onClave={v => { setTClave(v);            markDirty(); }}
                 texto={tTexto}            onTexto={v => { setTTexto(v);            markDirty(); }}
@@ -2427,8 +2405,8 @@ export function DialogosSection() {
                 respRep={tRespRep}        onRespRep={v => { setTRespRep(v);        markDirty(); }}
                 requiereTema={tRequiereTema} onRequiereTema={v => { setTRequiereTema(v); markDirty(); }}
                 temasDisponibles={
-                  isV2
-                    ? temasV2.map(t => t.clave).filter(c => c !== tClave)
+                  isV3
+                    ? temasV3.map(t => t.clave).filter(c => c !== tClave)
                     : (dialogo?.temas_conversacion ?? []).map(t => t.clave).filter(c => c !== tClave)
                 }
               />
@@ -2467,19 +2445,19 @@ export function DialogosSection() {
             {/* ── PESTAÑA: SIMULADOR ── */}
             {panelTab === "simulador" && (
               <Simulador
-                variantes={isV2 ? (dialogosV2 as unknown as Variante[]) : variantes}
-                temas={isV2 ? (temasV2 as unknown as TemaConversacion[]) : temas}
+                variantes={isV3 ? (dialogosV3 as unknown as Variante[]) : variantes}
+                temas={isV3 ? (temasV3 as unknown as TemaConversacion[]) : temas}
               />
             )}
 
             {/* ── PESTAÑA: GRAFO ── */}
             {panelTab === "grafo" && (
               <GrafoDialogos
-                variantes={isV2 ? (dialogosV2 as unknown as Variante[]) : variantes}
-                temas={isV2 ? (temasV2 as unknown as TemaConversacion[]) : temas}
+                variantes={isV3 ? (dialogosV3 as unknown as Variante[]) : variantes}
+                temas={isV3 ? (temasV3 as unknown as TemaConversacion[]) : temas}
                 selEntry={selEntry}
-                onSelectVariante={isV2 ? (v, i) => pickDialogoV2(dialogosV2[i], i) : pickVariante}
-                onSelectTema={isV2 ? (t, i) => pickTemaV2(temasV2[i], i) : pickTema}
+                onSelectVariante={isV3 ? (_v: Variante, i: number) => pickDialogoV3(dialogosV3[i], i) : pickVariante}
+                onSelectTema={isV3 ? (_t: TemaConversacion, i: number) => pickTemaV3(temasV3[i], i) : pickTema}
               />
             )}
           </div>
