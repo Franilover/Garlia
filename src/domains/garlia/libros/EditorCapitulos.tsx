@@ -188,6 +188,7 @@ const DIALOG_COMMANDS: MdCommandItem[] = [
 const PanelEditor = ({
   capId,
   libroId,
+  partes,
   onCapitulosChange,
   focusMode,
   onToggleFocus,
@@ -196,6 +197,7 @@ const PanelEditor = ({
 }: {
   capId: string;
   libroId: string;
+  partes: Parte[];
   onCapitulosChange: () => void;
   focusMode: boolean;
   onToggleFocus: () => void;
@@ -1099,6 +1101,34 @@ const PanelEditor = ({
             <div className="flex items-center gap-2">
               {/* Info pills */}
               <div className="flex items-center gap-1.5 flex-1 min-w-0 flex-wrap text-micro font-black uppercase tracking-widest text-primary/30">
+                {/* Selector de Parte */}
+                {partes.length > 0 && (
+                  <span className="flex items-center gap-0.5 shrink-0">
+                    <BookMarked size={8} />
+                    <select
+                      className="bg-transparent outline-none text-micro font-black tabular-nums border-b border-transparent focus:border-primary/30 transition-all cursor-pointer"
+                      style={{ fontSize: "inherit", color: "inherit", maxWidth: 90 }}
+                      title="Parte del capítulo"
+                      value={cap.parte_id ?? ""}
+                      onChange={async (e) => {
+                        const val = e.target.value;
+                        const parteId = val === "" ? null : val;
+                        try {
+                          await capUpdateMeta(capId, { parte_id: parteId as any });
+                          setCap((prev) => prev ? { ...prev, parte_id: parteId } : prev);
+                        } catch {}
+                      }}
+                    >
+                      <option value="">Sin parte</option>
+                      {partes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          P{p.orden}{p.titulo ? ` · ${p.titulo}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                )}
+
                 {/* Orden editable */}
                 <span className="flex items-center gap-0.5 shrink-0">
                   <Hash size={8} />
@@ -3735,6 +3765,7 @@ export function EditorCapitulosPanel() {
                 capId={selectedCapId!}
                 focusMode={focusMode}
                 libroId={selectedLibroId!}
+                partes={selectedLibroId ? (porPartes[selectedLibroId] ?? []) : []}
                 sidebarOpen={sidebarOpen}
                 onCapitulosChange={() => {
                   setCapRefreshKey((k) => k + 1);
