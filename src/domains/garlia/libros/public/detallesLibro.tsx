@@ -37,6 +37,8 @@ interface Capitulo {
   id: string;
   titulo_capitulo: string;
   orden: number;
+  orden_capitulo?: number | null;
+  parte_id?: string | null;
   fecha_publicacion: string | null;
   libro_id: string;
   narrador_id: string | null;
@@ -44,6 +46,12 @@ interface Capitulo {
   reinos_ids: string[] | null;
   ciudades_ids: string[] | null;
   dia_absoluto?: number | null;
+}
+
+interface Parte {
+  id: string;
+  orden: number;
+  titulo: string | null;
 }
 
 interface Libro {
@@ -282,6 +290,7 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
   const [libro, setLibro] = useState<Libro | null>(null);
   const [libroId, setLibroId] = useState<string | null>(null);
   const [capitulos, setCapitulos] = useState<Capitulo[]>([]);
+  const [partes, setPartes] = useState<Parte[]>([]);
   const [capituloProximo, setCapituloProximo] = useState<
     CapituloProximo | null | false
   >(null);
@@ -362,6 +371,7 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
     setLibro(null);
     setLibroId(null);
     setCapitulos([]);
+    setPartes([]);
     setCapituloProximo(null);
     setPersonajesMap({});
     setReinosMap({});
@@ -404,6 +414,14 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
       setLibro(libroData);
       setLibroId(libroData.id);
       setLoading(false);
+
+      // ── Partes del libro ────────────────────────────────────────────────────
+      const { data: partesData } = await supabase
+        .from("partes_libro")
+        .select("id, orden, titulo")
+        .eq("libro_id", libroData.id)
+        .order("orden", { ascending: true });
+      if (mounted && partesData) setPartes(partesData as Parte[]);
 
       const esLibroRico = libroData.categoria === "Libro";
 
@@ -566,6 +584,69 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
     );
   };
 
+  // ── Tarjeta individual de capítulo ─────────────────────────────────────────
+  const CapCard = ({ cap, numVisible, withPersonajes }: { cap: Capitulo; numVisible: string; withPersonajes: boolean }) => {
+    const esRuta = cap.titulo_capitulo?.startsWith("[Ruta]");
+    const leido = leidos.has(cap.id);
+    return (
+      <button
+        key={cap.id}
+        className={`relative w-full flex items-center justify-between p-4 transition-all text-left group rounded-btn shadow-card ${esRuta ? "bg-blue-50/60" : leido ? "bg-primary/[0.03]" : "bg-white-custom"}`}
+        style={{
+          border: `var(--border-width) solid ${esRuta ? "rgb(219 234 254)" : leido ? "color-mix(in srgb, var(--primary) 5%, transparent)" : "color-mix(in srgb, var(--primary) 8%, transparent)"}`,
+          boxShadow: leido ? "none" : undefined,
+          opacity: leido ? 0.55 : 1,
+        }}
+        onClick={() => navegarAlLector(rutaLector(cap.id))}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.opacity = "1";
+          e.currentTarget.style.borderColor = "color-mix(in srgb, var(--primary) 25%, transparent)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.opacity = leido ? "0.55" : "1";
+          e.currentTarget.style.borderColor = esRuta
+            ? "rgb(219 234 254)"
+            : leido
+              ? "color-mix(in srgb, var(--primary) 5%, transparent)"
+              : "color-mix(in srgb, var(--primary) 8%, transparent)";
+        }}
+      >
+        <div className="flex flex-col gap-1 min-w-0 flex-1">
+          {withPersonajes && <NarradorRow cap={cap} />}
+          {withPersonajes && <LugarRow cap={cap} />}
+          {esRuta && (
+            <span className="text-micro font-black uppercase tracking-widest text-blue-400">
+              ↳ Nodo de ruta
+            </span>
+          )}
+          <span
+            className={`font-black uppercase text-sm group-hover:translate-x-1 transition-transform leading-snug ${leido ? "text-primary/40 line-through decoration-primary/20" : "text-primary"}`}
+          >
+            {numVisible}.{" "}
+            {esRuta ? cap.titulo_capitulo.replace("[Ruta] ", "") : cap.titulo_capitulo}
+          </span>
+          {cap.fecha_publicacion && (
+            <span className="text-primary/40 font-bold text-micro uppercase tracking-wider italic">
+              {new Date(cap.fecha_publicacion).toLocaleDateString("es-ES")}
+            </span>
+          )}
+        </div>
+        {cap.dia_absoluto != null && (
+          <div className="absolute top-2 right-3">
+            <FechaMundoBadge diaAbsoluto={cap.dia_absoluto} mostrarEraDot={false} />
+          </div>
+        )}
+        <div className="flex-shrink-0 ml-4 flex flex-col items-end gap-2">
+          {leido ? (
+            <CheckCircle2 className="text-primary/25" size={14} />
+          ) : (
+            <Play className="text-primary" fill="currentColor" size={14} />
+          )}
+        </div>
+      </button>
+    );
+  };
+
   // ── Lista de capítulos ──────────────────────────────────────────────────────
   const ListaCaps = ({ withPersonajes }: { withPersonajes: boolean }) => {
     if (loadingCaps && capitulos.length === 0)
@@ -580,80 +661,95 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
           Aún no hay capítulos publicados
         </p>
       );
+
+    // Si no hay partes, lista plana ordenada por orden
+    if (partes.length === 0) {
+      const sorted = [...capitulos].sort((a, b) => a.orden - b.orden);
+      return (
+        <div className="grid gap-3">
+          {sorted.map((cap) => (
+            <CapCard key={cap.id} cap={cap} numVisible={String(cap.orden)} withPersonajes={withPersonajes} />
+          ))}
+        </div>
+      );
+    }
+
+    // Agrupar caps por parte_id
+    const capsPorParte = new Map<string | null, Capitulo[]>();
+    for (const cap of capitulos) {
+      const key = cap.parte_id ?? null;
+      if (!capsPorParte.has(key)) capsPorParte.set(key, []);
+      capsPorParte.get(key)!.push(cap);
+    }
+
+    // Ordenar caps dentro de cada grupo
+    const sortCaps = (caps: Capitulo[]) =>
+      [...caps].sort((a, b) =>
+        (a.orden_capitulo ?? a.orden) - (b.orden_capitulo ?? b.orden),
+      );
+
+    // Partes ordenadas numéricamente
+    const partesOrdenadas = [...partes].sort((a, b) => a.orden - b.orden);
+
     return (
-      <div className="grid gap-3">
-        {capitulos.map((cap) => {
-          const esRuta = cap.titulo_capitulo?.startsWith("[Ruta]");
-          const leido = leidos.has(cap.id);
+      <div className="flex flex-col gap-8">
+        {partesOrdenadas.map((parte) => {
+          const caps = sortCaps(capsPorParte.get(parte.id) ?? []);
+          if (caps.length === 0) return null;
           return (
-            <button
-              key={cap.id}
-              className={`relative w-full flex items-center justify-between p-4 transition-all text-left group rounded-btn shadow-card ${esRuta ? "bg-blue-50/60" : leido ? "bg-primary/[0.03]" : "bg-white-custom"}`}
-              style={{
-                border: `var(--border-width) solid ${esRuta ? "rgb(219 234 254)" : leido ? "color-mix(in srgb, var(--primary) 5%, transparent)" : "color-mix(in srgb, var(--primary) 8%, transparent)"}`,
-                boxShadow: leido ? "none" : undefined,
-                opacity: leido ? 0.55 : 1,
-              }}
-              onClick={() => {
-                navegarAlLector(rutaLector(cap.id));
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = "1";
-                e.currentTarget.style.borderColor =
-                  "color-mix(in srgb, var(--primary) 25%, transparent)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = leido ? "0.55" : "1";
-                e.currentTarget.style.borderColor = esRuta
-                  ? "rgb(219 234 254)"
-                  : leido
-                    ? "color-mix(in srgb, var(--primary) 5%, transparent)"
-                    : "color-mix(in srgb, var(--primary) 8%, transparent)";
-              }}
-            >
-              <div className="flex flex-col gap-1 min-w-0 flex-1">
-                {withPersonajes && <NarradorRow cap={cap} />}
-                {withPersonajes && <LugarRow cap={cap} />}
-                {esRuta && (
-                  <span className="text-micro font-black uppercase tracking-widest text-blue-400">
-                    ↳ Nodo de ruta
-                  </span>
-                )}
+            <div key={parte.id} className="flex flex-col gap-3">
+              {/* Cabecera de parte */}
+              <div
+                className="flex items-center gap-3"
+                style={{ borderBottom: "1px solid color-mix(in srgb, var(--primary) 8%, transparent)", paddingBottom: 8 }}
+              >
                 <span
-                  className={`font-black uppercase text-sm group-hover:translate-x-1 transition-transform leading-snug ${leido ? "text-primary/40 line-through decoration-primary/20" : "text-primary"}`}
+                  className="text-micro font-black uppercase tracking-[0.2em] text-primary/30"
+                  style={{ fontSize: "0.65rem" }}
                 >
-                  {cap.orden}.{" "}
-                  {esRuta
-                    ? cap.titulo_capitulo.replace("[Ruta] ", "")
-                    : cap.titulo_capitulo}
+                  Parte {parte.orden}
                 </span>
-                {cap.fecha_publicacion && (
-                  <span className="text-primary/40 font-bold text-micro uppercase tracking-wider italic">
-                    {new Date(cap.fecha_publicacion).toLocaleDateString(
-                      "es-ES",
-                    )}
+                {parte.titulo && (
+                  <span
+                    className="font-black uppercase tracking-tight text-primary/60"
+                    style={{ fontSize: "0.75rem" }}
+                  >
+                    {parte.titulo}
                   </span>
                 )}
               </div>
-              {cap.dia_absoluto != null && (
-                <div className="absolute top-2 right-3">
-                  <FechaMundoBadge diaAbsoluto={cap.dia_absoluto} mostrarEraDot={false} />
-                </div>
-              )}
-              <div className="flex-shrink-0 ml-4 flex flex-col items-end gap-2">
-                {leido ? (
-                  <CheckCircle2 className="text-primary/25" size={14} />
-                ) : (
-                  <Play
-                    className="text-primary"
-                    fill="currentColor"
-                    size={14}
-                  />
-                )}
-              </div>
-            </button>
+              {/* Caps de esta parte */}
+              {caps.map((cap) => (
+                <CapCard
+                  key={cap.id}
+                  cap={cap}
+                  numVisible={String(cap.orden_capitulo ?? cap.orden)}
+                  withPersonajes={withPersonajes}
+                />
+              ))}
+            </div>
           );
         })}
+
+        {/* Caps sin parte asignada */}
+        {(capsPorParte.get(null) ?? []).length > 0 && (
+          <div className="flex flex-col gap-3">
+            <div
+              className="flex items-center gap-3"
+              style={{ borderBottom: "1px solid color-mix(in srgb, var(--primary) 8%, transparent)", paddingBottom: 8 }}
+            >
+              <span
+                className="text-micro font-black uppercase tracking-[0.2em] text-primary/20"
+                style={{ fontSize: "0.65rem" }}
+              >
+                Sin parte
+              </span>
+            </div>
+            {sortCaps(capsPorParte.get(null)!).map((cap) => (
+              <CapCard key={cap.id} cap={cap} numVisible={String(cap.orden)} withPersonajes={withPersonajes} />
+            ))}
+          </div>
+        )}
       </div>
     );
   };

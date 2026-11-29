@@ -3289,9 +3289,10 @@ function SidebarLibros({
                         const activo = cap.id === selectedCapId;
                         const arrastrando = dragCapId === cap.id;
                         const esDestino = overCapId === cap.id && dragCapId !== cap.id;
-                        // Número visible: "1.3" si tiene parte, "3" si no
+                        // Número visible: solo "Y" dentro de una parte (el encabezado ya muestra "P X"),
+                        // o "N" a secas para caps sin parte
                         const numVisible = parteOrden != null && cap.orden_capitulo != null
-                          ? `${parteOrden}.${cap.orden_capitulo}`
+                          ? String(cap.orden_capitulo)
                           : String(cap.orden_capitulo ?? cap.orden);
                         return (
                           <div
@@ -3822,7 +3823,7 @@ export function EditorCapitulosPanel() {
               setPorPartes((prev) => ({
                 ...prev,
                 [libroId]: (prev[libroId] ?? []).map((p) =>
-                  p.id === parteId ? { ...p, titulo: titulo || null } : p,
+                  p.id === parteId ? { ...p, titulo: titulo || undefined } : p,
                 ),
               }));
             }}
