@@ -291,7 +291,7 @@ function reqKind(entry: Variante | TemaConversacion | VarianteV3): "social" | "s
     (entry.requisito_social && Object.keys(entry.requisito_social).length > 0) ||
     ("condiciones" in entry && (entry as VarianteV3).condiciones?.reglas?.some(r =>
       ["respeto","confianza","amistad","afecto"].includes(String(r.tipo))));
-  const condTypes = new Set((entry._condiciones ?? []).map((c: Condicion) => c.tipo));
+  const condTypes = new Set(((entry._condiciones as Condicion[] | undefined) ?? []).map((c: Condicion) => c.tipo));
   const condSocial = condTypes.has("social");
   const condSeason = condTypes.has("estacion");
 
