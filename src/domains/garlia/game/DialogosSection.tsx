@@ -46,6 +46,8 @@ interface RequisitoContextual { estaciones?: string[] }
 /** Condición individual del constructor visual */
 interface Condicion {
   id: string;
+  /** "social" = amistad/confianza/respeto (campos separados en Supabase pero agrupados en UI);
+   *  "mision" = estado_mision | objetivo_mision | progreso_objetivo | mision */
   tipo: "social" | "estacion" | "hora" | "mision" | "tema_conversado" | "objeto";
   campo: string;
   operador: ">=" | "<=" | "==" | "!=";
@@ -360,10 +362,14 @@ const COND_TIPO_LABELS: Record<Condicion["tipo"], string> = {
 };
 
 const COND_CAMPOS: Record<Condicion["tipo"], string[]> = {
+  // Campos sociales — se guardan en Supabase como tipos separados (amistad, confianza, respeto)
   social:          ["amistad", "confianza", "respeto", "afecto"],
+  // Estaciones: en Supabase son UUIDs de calendario_estaciones; aquí mostramos los nombres
+  // para edición — condicionesToReglas guarda el valor como clave legible que Godot traduce
   estacion:        ["Florial", "Luviern", "Ardent", "Nievorn"],
   hora:            ["mañana", "mediodía", "tarde", "noche"],
-  mision:          [],  // texto libre
+  // Subcampos de misión tal como existen en Supabase
+  mision:          ["estado_mision", "objetivo_mision", "progreso_objetivo", "mision"],
   tema_conversado: [],  // texto libre
   objeto:          [],  // texto libre
 };
@@ -656,7 +662,7 @@ function Simulador({ variantes, temas }: { variantes: Variante[]; temas: TemaCon
             style={{ ...inputStyle, padding: "5px 8px" }}
           >
             <option value="">— sin estación —</option>
-            {["Florial", "Luviern", "Ardent", "Nievorn"].map(s => (
+            {ESTACIONES.filter(Boolean).map(s => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
@@ -1266,9 +1272,10 @@ export function DialogosSection() {
         dialogos_v3: {
           version: 3,
           grupos: {
-            principal:       { nombre: "Principal",         variantes: [varianteVacia] },
-            sin_clasificar:  { nombre: "Sin clasificar",    variantes: [] },
-            cambio_estacion: { nombre: "Cambio de estación",variantes: [] },
+            principal:       { nombre: "Principal",          variantes: [varianteVacia] },
+            misiones:        { nombre: "Misiones",           variantes: [] },
+            cambio_estacion: { nombre: "Cambio de estación", variantes: [] },
+            despedida:       { nombre: "Despedida",          variantes: [] },
           },
           reglas_condiciones: { combinacion: "AND", descripcion: "Todas las reglas deben cumplirse." },
         } as DialogosV3,
@@ -1359,21 +1366,27 @@ export function DialogosSection() {
    * para que el CondicionBuilder las pueda mostrar y editar.
    */
   const reglasToCondiciones = (reglas: ReglaCondicionV3[]): Condicion[] =>
-    reglas.map((r, i) => ({
-      id:       `r_${i}_${r.tipo}`,
-      tipo:     r.tipo === "respeto" || r.tipo === "confianza" || r.tipo === "amistad" || r.tipo === "afecto"
-                  ? "social"
-                  : r.tipo === "estacion"  ? "estacion"
-                  : r.tipo === "momento"   ? "hora"
-                  : r.tipo === "mision"    ? "mision"
-                  : "social",
-      campo:    String(r.tipo),
-      operador: r.operador === "mayor_igual" ? ">="
-                : r.operador === "menor_igual" ? "<="
-                : r.operador === "distinto"    ? "!="
-                : "==",
-      valor:    String(r.valor),
-    }));
+    reglas.map((r, i) => {
+      const tipoStr = String(r.tipo);
+      const esSocial   = ["respeto", "confianza", "amistad", "afecto"].includes(tipoStr);
+      const esMision   = ["mision", "estado_mision", "objetivo_mision", "progreso_objetivo"].includes(tipoStr);
+      const esEstacion = tipoStr === "estacion";
+      const esHora     = tipoStr === "momento";
+      return {
+        id:       `r_${i}_${tipoStr}`,
+        tipo:     esSocial   ? "social"
+                : esMision   ? "mision"
+                : esEstacion ? "estacion"
+                : esHora     ? "hora"
+                : "mision",   // fallback seguro para tipos de misión no listados
+        campo:    tipoStr,
+        operador: r.operador === "mayor_igual" ? ">="
+                  : r.operador === "menor_igual" ? "<="
+                  : r.operador === "distinto"    ? "!="
+                  : "==",
+        valor:    String(r.valor),
+      };
+    });
 
   /**
    * Convierte Condicion[] (formato interno) de vuelta a ReglaCondicionV3[]
@@ -1387,8 +1400,9 @@ export function DialogosSection() {
                 : c.operador === "<=" ? "menor_igual"
                 : c.operador === "!=" ? "distinto"
                 : "igual",
-      origen:   c.tipo === "social"  ? `requisito_social.${c.campo}_min`
+      origen:   c.tipo === "social"   ? `requisito_social.${c.campo}_min`
                 : c.tipo === "estacion" ? "requisito_contextual.estaciones"
+                : c.tipo === "mision"   ? `condicion_mision.${c.campo}`
                 : `condicion.${c.campo}`,
     }));
 
@@ -2023,11 +2037,22 @@ export function DialogosSection() {
                       })}
                     </div>
                   ))}
-                  <button type="button" onClick={addDialogoV3}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-left"
-                    style={{ color: MUTED, borderTop: BORDER, marginTop: 4 }}>
-                    <Plus size={11} /><span className="text-[11px]">Nuevo diálogo</span>
-                  </button>
+                  {/* Botón "Nuevo diálogo" con selector de grupo real */}
+                  <div className="flex items-center gap-1 px-3 py-2" style={{ borderTop: BORDER, marginTop: 4 }}>
+                    <Plus size={11} style={{ color: MUTED, flexShrink: 0 }} />
+                    <select
+                      defaultValue="principal"
+                      onChange={e => { addDialogoV3(e.target.value); e.target.value = "principal"; }}
+                      style={{ ...inputStyle, flex: 1, padding: "2px 6px", fontSize: 11 }}
+                      title="Grupo al que pertenece el nuevo diálogo"
+                    >
+                      <option value="principal">Principal</option>
+                      <option value="misiones">Misiones</option>
+                      <option value="cambio_estacion">Cambio de estación</option>
+                      <option value="despedida">Despedida</option>
+                    </select>
+                    <span className="text-[11px]" style={{ color: MUTED, whiteSpace: "nowrap" }}>+ nuevo</span>
+                  </div>
                 </div>
               );
             }
@@ -3213,6 +3238,8 @@ function RespuestaRutinaContenido({
 // ── SaludoContextualContenido ─────────────────────────────────────────────────
 
 const HORAS_DIA    = ["", "mañana", "mediodía", "tarde", "noche"] as const;
+// Nombres de estación para display en UI — en Supabase/Godot se resuelven desde
+// calendario_estaciones por UUID; aquí usamos el nombre como clave legible.
 const ESTACIONES   = ["", "Florial", "Luviern", "Ardent", "Nievorn"] as const;
 
 function SaludoContextualContenido({
