@@ -428,12 +428,29 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
       // ── Capítulos: Dexie-first → Supabase en background ────────────────────
       const caps = await loadCapitulos(libroData.id, (frescos) => {
         if (!mounted) return;
+        // partesPorCapId puede no estar listo aún en el pass de Dexie — se
+        // sobreescribirá con datos enriquecidos cuando llegue Supabase
         setCapitulos(frescos as Capitulo[]);
         if (esLibroRico) void cargarEntidades(frescos as Capitulo[], mounted);
       });
 
       if (!mounted) return;
-      setCapitulos(caps as Capitulo[]);
+
+      // ── Enriquecer caps con parte_id y orden_capitulo (no incluidos en syncEngine) ─
+      const { data: capsPartes } = await supabase
+        .from("capitulos")
+        .select("id, parte_id, orden_capitulo")
+        .eq("libro_id", libroData.id);
+
+      const partesPorCapId = new Map<string, { parte_id: string | null; orden_capitulo: number | null }>();
+      for (const row of (capsPartes ?? [])) {
+        partesPorCapId.set(row.id, { parte_id: row.parte_id ?? null, orden_capitulo: row.orden_capitulo ?? null });
+      }
+
+      const enrichCaps = (cs: Capitulo[]) =>
+        cs.map((c) => ({ ...c, ...partesPorCapId.get(c.id) }));
+
+      setCapitulos(enrichCaps(caps as Capitulo[]));
       if (mounted) setLoadingCaps(false);
 
       // ── Entidades relacionadas (personajes, reinos, ciudades) ───────────────
