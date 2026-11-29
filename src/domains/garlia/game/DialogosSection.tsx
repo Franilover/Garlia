@@ -2100,7 +2100,7 @@ export function DialogosSection() {
                       })}
                     </div>
                   ))}
-                  <button type="button" onClick={addTemaV3}
+                  <button type="button" onClick={() => addTemaV3()}
                     className="w-full flex items-center gap-2 px-3 py-2 text-left"
                     style={{ color: MUTED, borderTop: BORDER, marginTop: 4 }}>
                     <Plus size={11} /><span className="text-[11px]">Nuevo tema</span>
