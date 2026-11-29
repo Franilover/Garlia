@@ -2942,6 +2942,69 @@ function BarraLibro({
 // capítulos de un solo libro — todo vive en una sola pantalla ahora.
 
 
+// ── ParteHeader — título de parte editable con doble clic ────────────────────
+function ParteHeader({ parte, onRenamed }: {
+  parte: Parte;
+  onRenamed: (id: string, titulo: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const startEdit = () => {
+    setDraft(parte.titulo ?? "");
+    setEditing(true);
+    setTimeout(() => inputRef.current?.select(), 0);
+  };
+
+  const commit = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await parteUpdateMeta(parte.id, { titulo: draft.trim() || null } as any);
+      onRenamed(parte.id, draft.trim());
+    } catch {}
+    setSaving(false);
+    setEditing(false);
+  };
+
+  const cancel = () => setEditing(false);
+
+  if (editing) {
+    return (
+      <div className="flex items-center gap-1 flex-1 min-w-0">
+        <input
+          ref={inputRef}
+          autoFocus
+          className="flex-1 min-w-0 bg-transparent outline-none border-b text-micro font-black uppercase tracking-[0.2em]"
+          style={{ fontSize: "0.6rem", color: "color-mix(in srgb, var(--primary) 60%, transparent)", borderColor: "color-mix(in srgb, var(--primary) 30%, transparent)" }}
+          value={draft}
+          placeholder={`Parte ${parte.orden}`}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void commit();
+            if (e.key === "Escape") cancel();
+          }}
+          onBlur={() => void commit()}
+        />
+        {saving && <Loader2 size={8} className="animate-spin shrink-0" style={{ color: "color-mix(in srgb, var(--primary) 30%, transparent)" }} />}
+      </div>
+    );
+  }
+
+  return (
+    <span
+      className="text-micro font-black uppercase tracking-[0.2em] cursor-default select-none"
+      style={{ color: "color-mix(in srgb, var(--primary) 30%, transparent)", fontSize: "0.6rem" }}
+      title="Doble clic para renombrar"
+      onDoubleClick={startEdit}
+    >
+      {parte.titulo ? `P${parte.orden} · ${parte.titulo}` : `Parte ${parte.orden}`}
+    </span>
+  );
+}
+
 function SidebarLibros({
   libros,
   loadingLibros,
@@ -2961,6 +3024,7 @@ function SidebarLibros({
   onToggleSidebar,
   onReorderCaps,
   onOpenDocumento,
+  onParteRenamed,
 }: {
   libros: Libro[];
   loadingLibros: boolean;
@@ -2981,6 +3045,7 @@ function SidebarLibros({
   onToggleSidebar: () => void;
   onReorderCaps: (libroId: string, orderedIds: string[]) => void;
   onOpenDocumento: (libro: Libro) => void;
+  onParteRenamed: (libroId: string, parteId: string, titulo: string) => void;
 }) {
   // ── Drag-and-drop de capítulos (reordenar) ────────────────────────────────
   // Nativo (HTML5 DnD), sin dependencias nuevas. `dragCapId` es el capítulo
@@ -3348,14 +3413,12 @@ function SidebarLibros({
                                     marginTop: 2,
                                   }}
                                 >
-                                  <span
-                                    className="text-micro font-black uppercase tracking-[0.2em]"
-                                    style={{ color: "color-mix(in srgb, var(--primary) 30%, transparent)", fontSize: "0.6rem" }}
-                                  >
-                                    {parte.titulo
-                                      ? `P${parte.orden} · ${parte.titulo}`
-                                      : `Parte ${parte.orden}`}
-                                  </span>
+                                  <ParteHeader
+                                    parte={parte}
+                                    onRenamed={(parteId, titulo) =>
+                                      onParteRenamed(libro.id, parteId, titulo)
+                                    }
+                                  />
                                 </div>
                                 {/* Caps de esta parte */}
                                 {capsEnParte.map((cap) => renderCap(cap, parte.orden))}
@@ -3754,6 +3817,14 @@ export function EditorCapitulosPanel() {
             onToggleSidebar={() => setSidebarOpen((o) => !o)}
             onOpenDocumento={(libro) => {
               openEntity("capitulos", libro.id);
+            }}
+            onParteRenamed={(libroId, parteId, titulo) => {
+              setPorPartes((prev) => ({
+                ...prev,
+                [libroId]: (prev[libroId] ?? []).map((p) =>
+                  p.id === parteId ? { ...p, titulo: titulo || null } : p,
+                ),
+              }));
             }}
           />
 
