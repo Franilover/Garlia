@@ -21,12 +21,30 @@ export type Libro = {
   trigger_warnings?: string[];
 };
 
+export type Parte = {
+  id: string;
+  libro_id: string;
+  orden: number;      // 1, 2, 3… — el número de la parte
+  titulo?: string;    // "Parte I", "El despertar", o null si sin título
+};
+
 export type Capitulo = {
   id: string;
   libro_id: string;
   titulo_capitulo: string;
   contenido: string;
+  /** @deprecated Usar orden_capitulo + parte_id. Se conserva para compatibilidad con filas antiguas y cola offline. */
   orden: number;
+  /** Posición dentro de la parte (1, 2, 3…). null en capítulos sin parte asignada. */
+  orden_capitulo?: number | null;
+  /** Referencia a partes_libro.id. null si el capítulo no tiene parte. */
+  parte_id?: string | null;
+  /**
+   * Número visible de la parte, traído por join al leer de Supabase
+   * (partes_libro.orden). Solo disponible en runtime — no se guarda en Dexie
+   * porque puede cambiar al reorganizar partes.
+   */
+  parte_orden?: number | null;
   fecha_publicacion: string;
   visibilidad?: "publico" | "programado" | "oculto";
   personajes_ids?: string[];
@@ -196,6 +214,8 @@ export async function capCreate(
   visibilidad: "publico" | "programado" | "oculto" = "oculto",
   fecha?: string,
   narradorId?: string | null,
+  parteId?: string | null,
+  ordenCapitulo?: number | null,
 ): Promise<Capitulo> {
   const base: any = {
     libro_id: libroId,
@@ -205,6 +225,8 @@ export async function capCreate(
     visibilidad,
     fecha_publicacion: visibilidad === "programado" ? (fecha ?? null) : null,
     narrador_id: narradorId ?? null,
+    parte_id: parteId ?? null,
+    orden_capitulo: ordenCapitulo ?? null,
   };
   if (!(await isReallyOnline())) {
     const tmpId = crypto.randomUUID();
@@ -310,6 +332,65 @@ export async function capDelete(id: string): Promise<void> {
     await enqueueOperation(TABLA_CAPS, "delete", id);
     throw new Error("offline");
   }
+}
+
+// ─── Partes del libro ────────────────────────────────────────────────────────
+// Una "parte" agrupa capítulos bajo un número y título opcionales (Parte I,
+// Parte II…). Los capítulos referencian su parte con `parte_id` y su posición
+// dentro de ella con `orden_capitulo`. El número visible "1.3" se calcula en
+// el frontend como `parte.orden + "." + cap.orden_capitulo` — nunca se guarda
+// como string.
+//
+// Patrón: Supabase-first (sin Dexie). Las partes son metadata de estructura
+// editorial que cambia poco y cuya pérdida en modo offline es tolerable —
+// el peor caso es que el cap quede sin parte_id hasta reconectar, que ya
+// manejamos mostrando caps sin parte al final de la sidebar.
+
+export const TABLA_PARTES = "partes_libro";
+
+export async function parteCreate(
+  libroId: string,
+  titulo: string,
+  orden: number,
+): Promise<Parte> {
+  const { data, error } = await supabase
+    .from(TABLA_PARTES)
+    .insert([{ libro_id: libroId, titulo: titulo.trim() || null, orden }])
+    .select()
+    .single();
+  if (error) throw error;
+  return data as Parte;
+}
+
+export async function parteUpdateMeta(
+  id: string,
+  fields: Partial<Pick<Parte, "titulo" | "orden">>,
+): Promise<void> {
+  const { error } = await supabase.from(TABLA_PARTES).update(fields).eq("id", id);
+  if (error) throw error;
+}
+
+export async function parteDelete(id: string): Promise<void> {
+  // ON DELETE SET NULL en la FK de capitulos.parte_id — los caps quedan sin parte,
+  // no se borran. El frontend los mostrará en una sección "Sin parte" al final.
+  const { error } = await supabase.from(TABLA_PARTES).delete().eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Reindexar caps dentro de una parte después de insertar o reordenar.
+ * Recibe los IDs en el nuevo orden deseado y les asigna orden_capitulo 1..n.
+ * Optimista: retorna inmediatamente el map de nuevo orden para que la UI
+ * actualice sin esperar la red (capUpdateMeta ya maneja offline).
+ */
+export async function parteReindexarCaps(
+  capsOrdenados: { id: string; orden_capitulo: number }[],
+): Promise<void> {
+  await Promise.all(
+    capsOrdenados.map(({ id, orden_capitulo }) =>
+      capUpdateMeta(id, { orden_capitulo }).catch(() => {}),
+    ),
+  );
 }
 
 export async function libroUpdateMeta(

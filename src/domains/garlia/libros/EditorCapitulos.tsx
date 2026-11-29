@@ -53,6 +53,7 @@ import { RichEditor ,
 import type {
   Libro,
   Capitulo,
+  Parte,
   SaveStatus} from "@/editor/lexical/types";
 import {
   VISIBILIDAD_CONFIG,
@@ -65,6 +66,10 @@ import {
   capGuardarVersion,
   libroUpdateMeta,
   libroDelete,
+  parteCreate,
+  parteDelete,
+  parteUpdateMeta,
+  parteReindexarCaps,
 } from "@/editor/lexical/types";
 import type {
   CommandItem as MdCommandItem,
@@ -95,6 +100,7 @@ import {
 } from "@/domains/garlia/libros";
 import {
   useCapituloEditor,
+  usePartes,
   useChapterGraph,
   usePosicionesNodos,
   useCapituloVersiones,
@@ -1716,12 +1722,15 @@ function useGruposLibros() {
 
 const ModalNuevoCapitulo = ({
   libroId,
-  ordenSiguiente,
+  capsDelLibro,
+  partesDelLibro,
   onCreated,
   onClose,
 }: {
   libroId: string;
-  ordenSiguiente: number;
+  /** Caps actuales del libro — para calcular orden_capitulo al insertar en parte */
+  capsDelLibro: Capitulo[];
+  partesDelLibro: Parte[];
   onCreated: (cap: Capitulo) => void;
   onClose: () => void;
 }) => {
@@ -1735,19 +1744,56 @@ const ModalNuevoCapitulo = ({
   const [reinoId, setReinoId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Selector de parte: null = sin parte (legado), string = parte_id existente,
+  // "nueva" = crear parte nueva al crear el cap
+  const [parteSeleccionada, setParteSeleccionada] = useState<string | null>(
+    partesDelLibro.length > 0 ? partesDelLibro[partesDelLibro.length - 1].id : null,
+  );
+  const [tituloNuevaParte, setTituloNuevaParte] = useState("");
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!titulo.trim()) return;
     setSaving(true);
     try {
+      let parteId: string | null = parteSeleccionada === "nueva" ? null : parteSeleccionada;
+      let parteOrden: number | null = null;
+
+      // Si eligió "nueva parte", crearla primero
+      if (parteSeleccionada === "nueva") {
+        const ordenNuevaParte = (partesDelLibro[partesDelLibro.length - 1]?.orden ?? 0) + 1;
+        const nuevaParte = await parteCreate(libroId, tituloNuevaParte, ordenNuevaParte);
+        parteId = nuevaParte.id;
+        parteOrden = nuevaParte.orden;
+      } else if (parteId) {
+        parteOrden = partesDelLibro.find((p) => p.id === parteId)?.orden ?? null;
+      }
+
+      // Calcular orden_capitulo: máximo actual en esa parte + 1
+      const capsEnParte = capsDelLibro.filter((c) => c.parte_id === parteId);
+      const ordenCap = capsEnParte.length > 0
+        ? Math.max(...capsEnParte.map((c) => c.orden_capitulo ?? 0)) + 1
+        : 1;
+
+      // orden legado: total de caps del libro + 1 (para compatibilidad offline)
+      const ordenLegado = capsDelLibro.length + 1;
+
       const nuevo = await capCreate(
         libroId,
         titulo,
-        ordenSiguiente,
+        ordenLegado,
         visibilidad,
         fecha || undefined,
         narradorId,
+        parteId,
+        ordenCap,
       );
+
+      // Enriquecer el cap devuelto con parte_orden para que la sidebar lo muestre bien
+      if (parteOrden != null) {
+        (nuevo as any).parte_orden = parteOrden;
+      }
+
       const extraFields: Partial<Capitulo> = {};
       if (personajesIds.length > 0) extraFields.personajes_ids = personajesIds;
       if (reinoId) extraFields.reino_id = reinoId;
@@ -1785,6 +1831,91 @@ const ModalNuevoCapitulo = ({
           value={titulo}
           onChange={setTitulo}
         />
+
+        {/* Selector de parte */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-micro font-black uppercase tracking-[0.2em] text-primary/40">
+            Parte
+          </label>
+          <div className="flex flex-col gap-1">
+            {/* Sin parte */}
+            <button
+              type="button"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border text-micro font-black uppercase tracking-wide text-left transition-all"
+              style={{
+                borderColor: parteSeleccionada === null
+                  ? "color-mix(in srgb, var(--primary) 40%, transparent)"
+                  : "color-mix(in srgb, var(--primary) 12%, transparent)",
+                background: parteSeleccionada === null
+                  ? "color-mix(in srgb, var(--primary) 8%, transparent)"
+                  : "transparent",
+                color: parteSeleccionada === null
+                  ? "var(--primary)"
+                  : "color-mix(in srgb, var(--primary) 45%, transparent)",
+              }}
+              onClick={() => setParteSeleccionada(null)}
+            >
+              Sin parte
+            </button>
+            {/* Partes existentes */}
+            {partesDelLibro.map((parte) => (
+              <button
+                key={parte.id}
+                type="button"
+                className="flex items-center gap-2 px-3 py-2 rounded-lg border text-micro font-black uppercase tracking-wide text-left transition-all"
+                style={{
+                  borderColor: parteSeleccionada === parte.id
+                    ? "color-mix(in srgb, var(--primary) 40%, transparent)"
+                    : "color-mix(in srgb, var(--primary) 12%, transparent)",
+                  background: parteSeleccionada === parte.id
+                    ? "color-mix(in srgb, var(--primary) 8%, transparent)"
+                    : "transparent",
+                  color: parteSeleccionada === parte.id
+                    ? "var(--primary)"
+                    : "color-mix(in srgb, var(--primary) 45%, transparent)",
+                }}
+                onClick={() => setParteSeleccionada(parte.id)}
+              >
+                {parteSeleccionada === parte.id && <Check size={9} />}
+                Parte {parte.orden}{parte.titulo ? ` · ${parte.titulo}` : ""}
+              </button>
+            ))}
+            {/* Nueva parte */}
+            <button
+              type="button"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border text-micro font-black uppercase tracking-wide text-left transition-all"
+              style={{
+                borderColor: parteSeleccionada === "nueva"
+                  ? "color-mix(in srgb, var(--primary) 40%, transparent)"
+                  : "color-mix(in srgb, var(--primary) 12%, transparent)",
+                background: parteSeleccionada === "nueva"
+                  ? "color-mix(in srgb, var(--primary) 8%, transparent)"
+                  : "transparent",
+                color: parteSeleccionada === "nueva"
+                  ? "var(--primary)"
+                  : "color-mix(in srgb, var(--primary) 45%, transparent)",
+              }}
+              onClick={() => setParteSeleccionada("nueva")}
+            >
+              <Plus size={9} /> Nueva parte
+            </button>
+            {parteSeleccionada === "nueva" && (
+              <input
+                autoFocus
+                className="mt-1 px-3 py-1.5 rounded-lg border text-micro font-bold uppercase tracking-wide bg-transparent outline-none focus:border-primary/30 transition-colors"
+                placeholder="Título de la parte (opcional)…"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--primary) 20%, transparent)",
+                  color: "var(--primary)",
+                }}
+                type="text"
+                value={tituloNuevaParte}
+                onChange={(e) => setTituloNuevaParte(e.target.value)}
+              />
+            )}
+          </div>
+        </div>
+
         <SelectorVisibilidad
           fechaPublicacion={fecha}
           label="Visibilidad del Capítulo"
@@ -2785,6 +2916,7 @@ function SidebarLibros({
   libros,
   loadingLibros,
   porLibro,
+  porPartes,
   loadingCapsIds,
   selectedLibroId,
   selectedCapId,
@@ -2802,11 +2934,14 @@ function SidebarLibros({
   libros: Libro[];
   loadingLibros: boolean;
   porLibro: Record<string, Capitulo[]>;
+  /** Mapa libroId → partes del libro, cargadas al expandir */
+  porPartes: Record<string, Parte[]>;
   loadingCapsIds: Set<string>;
   selectedLibroId: string | null;
   selectedCapId: string | null;
   open: boolean;
   onCargarCapsLibro: (libroId: string) => void;
+  onCargarPartesLibro: (libroId: string) => void;
   onSelectCap: (libroId: string, capId: string) => void;
   onDeleteCap: (id: string, libroId: string) => void;
   onNuevoCap: (libroId: string) => void;
@@ -2885,6 +3020,7 @@ function SidebarLibros({
       return next;
     });
     onCargarCapsLibro(selectedLibroId);
+    onCargarPartesLibro(selectedLibroId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedLibroId]);
 
@@ -2896,6 +3032,7 @@ function SidebarLibros({
       } else {
         next.add(libroId);
         onCargarCapsLibro(libroId);
+        onCargarPartesLibro(libroId);
       }
       return next;
     });
@@ -3029,7 +3166,7 @@ function SidebarLibros({
                   </div>
                 </div>
 
-                {/* Capítulos del libro */}
+                {/* Capítulos del libro — agrupados por parte */}
                 {abierto && (
                   <div>
                     {cargandoCaps && !caps ? (
@@ -3040,12 +3177,26 @@ function SidebarLibros({
                       <p className="pl-7 pr-2 py-1.5 text-micro font-black uppercase tracking-widest text-primary/20">
                         Sin capítulos
                       </p>
-                    ) : (
-                      (caps ?? []).map((cap) => {
+                    ) : (() => {
+                      // Agrupar caps por parte. Caps sin parte_id van al grupo "sin_parte"
+                      // al final, para no perder filas antiguas que aún no tienen parte.
+                      const partes = porPartes[libro.id] ?? [];
+                      const capsPorParte = new Map<string | null, Capitulo[]>();
+                      for (const c of (caps ?? [])) {
+                        const key = c.parte_id ?? null;
+                        if (!capsPorParte.has(key)) capsPorParte.set(key, []);
+                        capsPorParte.get(key)!.push(c);
+                      }
+
+                      // Renderizar fila de capítulo (reutilizado en partes y sin-parte)
+                      const renderCap = (cap: Capitulo, parteOrden: number | null) => {
                         const activo = cap.id === selectedCapId;
                         const arrastrando = dragCapId === cap.id;
-                        const esDestino =
-                          overCapId === cap.id && dragCapId !== cap.id;
+                        const esDestino = overCapId === cap.id && dragCapId !== cap.id;
+                        // Número visible: "1.3" si tiene parte, "3" si no
+                        const numVisible = parteOrden != null && cap.orden_capitulo != null
+                          ? `${parteOrden}.${cap.orden_capitulo}`
+                          : String(cap.orden_capitulo ?? cap.orden);
                         return (
                           <div
                             key={cap.id}
@@ -3069,33 +3220,20 @@ function SidebarLibros({
                                 setOverCapId(cap.id);
                             }}
                             onDragLeave={() => {
-                              setOverCapId((prev) =>
-                                prev === cap.id ? null : prev,
-                              );
+                              setOverCapId((prev) => prev === cap.id ? null : prev);
                             }}
                             onDrop={(e) => {
                               e.preventDefault();
                               handleDropCap(libro.id, cap.id);
                             }}
                           >
-                            {/* Handle de drag — visible en hover, evita arrastrar
-                                toda la fila por error al querer solo abrir el capítulo.
-                                Usamos opacity en vez de display:none/hidden: un
-                                elemento con display:none no dispara eventos de drag
-                                nativo de forma confiable (el navegador no llega a
-                                registrar el drag porque el nodo no está pintado en
-                                el momento del mousedown), lo que hacía que arrastrar
-                                pareciera "no hacer nada". Con opacity siempre está
-                                en el DOM y renderizado, solo invisible hasta hover. */}
+                            {/* Handle drag */}
                             <span
                               className="shrink-0 flex items-center justify-center text-primary/20 hover:text-primary/50 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
                               draggable
                               title="Arrastrar para reordenar"
                               onClick={(e) => e.stopPropagation()}
-                              onDragEnd={() => {
-                                setDragCapId(null);
-                                setOverCapId(null);
-                              }}
+                              onDragEnd={() => { setDragCapId(null); setOverCapId(null); }}
                               onDragStart={(e) => {
                                 e.stopPropagation();
                                 e.dataTransfer.effectAllowed = "move";
@@ -3106,18 +3244,18 @@ function SidebarLibros({
                               <GripVertical size={10} />
                             </span>
 
-                            {/* Número de orden */}
+                            {/* Número visible: X.Y o Y */}
                             <span
                               className="shrink-0 text-micro font-black tabular-nums"
                               style={{
                                 color: activo
                                   ? "var(--primary)"
                                   : "color-mix(in srgb, var(--primary) 25%, transparent)",
-                                width: 14,
+                                minWidth: 20,
                                 textAlign: "right",
                               }}
                             >
-                              {cap.orden}
+                              {numVisible}
                             </span>
 
                             {/* Título */}
@@ -3159,8 +3297,69 @@ function SidebarLibros({
                             </div>
                           </div>
                         );
-                      })
-                    )}
+                      };
+
+                      return (
+                        <>
+                          {/* Caps agrupados por parte, en orden de parte */}
+                          {partes.map((parte) => {
+                            const capsEnParte = (capsPorParte.get(parte.id) ?? [])
+                              .slice()
+                              .sort((a, b) => (a.orden_capitulo ?? 0) - (b.orden_capitulo ?? 0));
+                            if (capsEnParte.length === 0) return null;
+                            return (
+                              <div key={parte.id}>
+                                {/* Cabecera de parte */}
+                                <div
+                                  className="flex items-center gap-1 pl-5 pr-2 py-1"
+                                  style={{
+                                    borderTop: "1px solid color-mix(in srgb, var(--primary) 6%, transparent)",
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  <span
+                                    className="text-micro font-black uppercase tracking-[0.2em]"
+                                    style={{ color: "color-mix(in srgb, var(--primary) 30%, transparent)", fontSize: "0.6rem" }}
+                                  >
+                                    {parte.titulo
+                                      ? `P${parte.orden} · ${parte.titulo}`
+                                      : `Parte ${parte.orden}`}
+                                  </span>
+                                </div>
+                                {/* Caps de esta parte */}
+                                {capsEnParte.map((cap) => renderCap(cap, parte.orden))}
+                              </div>
+                            );
+                          })}
+
+                          {/* Caps sin parte asignada (legado o sin clasificar) */}
+                          {(capsPorParte.get(null) ?? []).length > 0 && (
+                            <div>
+                              {partes.length > 0 && (
+                                <div
+                                  className="flex items-center gap-1 pl-5 pr-2 py-1"
+                                  style={{
+                                    borderTop: "1px solid color-mix(in srgb, var(--primary) 6%, transparent)",
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  <span
+                                    className="text-micro font-black uppercase tracking-[0.2em]"
+                                    style={{ color: "color-mix(in srgb, var(--primary) 20%, transparent)", fontSize: "0.6rem" }}
+                                  >
+                                    Sin parte
+                                  </span>
+                                </div>
+                              )}
+                              {(capsPorParte.get(null) ?? [])
+                                .slice()
+                                .sort((a, b) => a.orden - b.orden)
+                                .map((cap) => renderCap(cap, null))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -3243,7 +3442,20 @@ export function EditorCapitulosPanel() {
   // que se va llenando a medida que el usuario expande cada libro (o al
   // restaurar la última sesión / crear un capítulo).
   const [porLibro, setPorLibro] = useState<Record<string, Capitulo[]>>({});
+  const [porPartes, setPorPartes] = useState<Record<string, Parte[]>>({});
   const [loadingCapsIds, setLoadingCapsIds] = useState<Set<string>>(new Set());
+
+  // Cargar partes de un libro al expandirlo (Supabase-first, igual que cargarCapsLibro)
+  const cargarPartesLibro = useCallback(async (libroId: string) => {
+    try {
+      const { data } = await supabase
+        .from("partes_libro")
+        .select("id, libro_id, orden, titulo")
+        .eq("libro_id", libroId)
+        .order("orden", { ascending: true });
+      if (data) setPorPartes((prev) => ({ ...prev, [libroId]: data as Parte[] }));
+    } catch {}
+  }, []);
 
   const cargarCapsLibro = useCallback(
     async (libroId: string, force = false): Promise<Capitulo[]> => {
@@ -3494,9 +3706,11 @@ export function EditorCapitulosPanel() {
             loadingLibros={loadingLibros}
             open={sidebarOpen}
             porLibro={porLibro}
+            porPartes={porPartes}
             selectedCapId={selectedCapId}
             selectedLibroId={selectedLibroId}
             onCargarCapsLibro={cargarCapsLibro}
+            onCargarPartesLibro={cargarPartesLibro}
             onDeleteCap={handleCapEliminada}
             onDeleteLibro={handleLibroEliminado}
             onNuevoCap={(libroId) => {
@@ -3561,7 +3775,8 @@ export function EditorCapitulosPanel() {
       {showNuevoCap && selectedLibroId && (
         <ModalNuevoCapitulo
           libroId={selectedLibroId}
-          ordenSiguiente={capitulosLibroActivo.length + 1}
+          capsDelLibro={capitulosLibroActivo}
+          partesDelLibro={porPartes[selectedLibroId] ?? []}
           onClose={() => setShowNuevoCap(false)}
           onCreated={handleCapCreada}
         />

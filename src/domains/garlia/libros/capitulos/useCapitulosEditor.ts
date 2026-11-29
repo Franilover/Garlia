@@ -10,10 +10,12 @@ import { useState, useEffect, useCallback, useRef } from "react";
 
 import type {
   Capitulo,
+  Parte,
   Reino,
   HistorialVersionRow} from "@/editor/lexical/types";
 import {
   TABLA_CAPS,
+  TABLA_PARTES,
   dexieCapRead,
   dexieCapGet,
   dexieCapWrite,
@@ -89,11 +91,17 @@ export function useCapitulos(libroId: string | null) {
     if (sig.cancelled) return;
 
     try {
+      // El join trae parte_orden desde partes_libro para calcular "1.3" en el
+      // frontend sin un segundo fetch. Se lee como cap.partes_libro?.orden.
+      // Si parte_id es null, partes_libro devuelve null — se maneja en la UI
+      // mostrando solo orden_capitulo (o el orden legado si tampoco tiene parte).
       const result = await Promise.race([
         supabase
           .from(TABLA_CAPS)
-          .select("*")
+          .select("*, partes_libro(orden)")
           .eq("libro_id", id)
+          .order("parte_id", { ascending: true, nullsFirst: false })
+          .order("orden_capitulo", { ascending: true })
           .order("orden", { ascending: true }),
         withTimeout(5000),
       ]);
@@ -112,7 +120,13 @@ export function useCapitulos(libroId: string | null) {
         return;
       }
 
-      const caps = (data ?? []) as CapituloLocal[];
+      // Supabase devuelve el join como partes_libro: { orden: N } | null.
+      // Lo aplanamos a parte_orden: N | null para que el tipo Capitulo lo tenga directo.
+      const caps = ((data ?? []) as any[]).map((row) => ({
+        ...row,
+        parte_orden: row.partes_libro?.orden ?? null,
+        partes_libro: undefined, // no contaminar el tipo
+      })) as CapituloLocal[];
       const localById = new Map(local.map((c) => [c.id, c]));
 
       // Respetar borradores pending: no sobreescribir con la versión remota.
@@ -383,6 +397,85 @@ export function useReinos() {
   }, []);
 
   return { reinos, loading, isOffline };
+}
+
+// ─── usePartes ────────────────────────────────────────────────────────────────
+//
+// Carga las partes de un libro desde Supabase. Patrón deliberadamente más
+// simple que useCapitulos: Supabase-first sin Dexie, porque las partes son
+// metadata editorial que cambia poco. En modo offline devuelve el último
+// array en memoria (no se vacía) y muestra isOffline=true.
+
+export function usePartes(libroId: string | null) {
+  const [partes, setPartes] = useState<Parte[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+
+  const load = useCallback(async (id: string, sig: Signal) => {
+    setLoading(true);
+    try {
+      const result = await Promise.race([
+        supabase
+          .from(TABLA_PARTES)
+          .select("id, libro_id, orden, titulo")
+          .eq("libro_id", id)
+          .order("orden", { ascending: true }),
+        withTimeout(5000),
+      ]);
+      if (sig.cancelled) return;
+
+      if (result === "timeout") {
+        setIsOffline(true);
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = result as any;
+      if (error) {
+        if (isNetErr(error)) setIsOffline(true);
+        setLoading(false);
+        return;
+      }
+
+      if (!sig.cancelled) {
+        setPartes((data ?? []) as Parte[]);
+        setIsOffline(false);
+      }
+    } catch (err: any) {
+      if (!sig.cancelled) setIsOffline(isNetErr(err));
+    }
+    if (!sig.cancelled) setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!libroId) {
+      setPartes([]);
+      setIsOffline(false);
+      return;
+    }
+    const sig: Signal = { cancelled: false };
+    void load(libroId, sig);
+    return () => { sig.cancelled = true; };
+  }, [libroId, load]);
+
+  useEffect(() => {
+    const h = () => {
+      if (libroId) {
+        setIsOffline(false);
+        void load(libroId, { cancelled: false });
+      }
+    };
+    window.addEventListener("online", h);
+    return () => window.removeEventListener("online", h);
+  }, [libroId, load]);
+
+  return {
+    partes,
+    setPartes,
+    loading,
+    isOffline,
+    reload: () => libroId && load(libroId, { cancelled: false }),
+  };
 }
 
 // ─── useChapterGraph / useBookGraph ─────────────────────────────────────────────
