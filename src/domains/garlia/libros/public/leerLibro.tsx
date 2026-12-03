@@ -814,7 +814,7 @@ export default function Lector({
 
         {/* Footer de navegación */}
         {!loading && capActual && contenidoListo && (
-          <footer className="max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
+          <footer className="md:hidden max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
             <div className="flex items-center gap-4 w-full max-w-xs">
               <div
                 className="flex-1 h-px"
