@@ -68,7 +68,7 @@ export function PersonajeCapitulosAparece({
           onClick={() => navigateToCap(cap)}
         >
           <span className="shrink-0 text-micro font-black tabular-nums text-accent/50 w-4 text-right leading-none">
-            {cap.orden}
+            {cap.orden_capitulo ?? cap.orden}
           </span>
           <div className="flex-1 min-w-0">
             <p className="text-micro font-black text-primary/70 truncate uppercase tracking-wide leading-tight group-hover:text-primary transition-colors">

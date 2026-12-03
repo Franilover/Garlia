@@ -20,6 +20,8 @@ import { getLibroMap } from "@/lib/utils/criaturaCache";
 export type CapAparece = {
   id: string;
   orden: number;
+  orden_capitulo?: number | null;
+  parte_id?: string | null;
   titulo_capitulo: string;
   libro_titulo?: string | null;
   libro_id?: string | null;
@@ -36,6 +38,8 @@ function mapCap(c: any, libroMap: Record<string, string>): CapAparece {
   return {
     id: c.id,
     orden: c.orden ?? 0,
+    orden_capitulo: c.orden_capitulo ?? null,
+    parte_id: c.parte_id ?? null,
     titulo_capitulo: c.titulo_capitulo ?? "Sin título",
     libro_titulo: libroMap[c.libro_id] ?? null,
     libro_id: c.libro_id ?? null,
@@ -97,7 +101,7 @@ export function useCapitulosConPersonaje(personajeId: string): {
         const { data, error } = await supabase
           .from("capitulos")
           .select(
-            "id, orden, titulo_capitulo, libro_id, libros!libro_id(titulo)",
+            "id, orden, orden_capitulo, parte_id, titulo_capitulo, libro_id, libros!libro_id(titulo)",
           )
           .contains("personajes_ids", [personajeId])
           .order("orden");
@@ -106,6 +110,8 @@ export function useCapitulosConPersonaje(personajeId: string): {
         const fresh = (data ?? []).map((c: any) => ({
           id: c.id,
           orden: c.orden ?? 0,
+          orden_capitulo: c.orden_capitulo ?? null,
+          parte_id: c.parte_id ?? null,
           titulo_capitulo: c.titulo_capitulo ?? "Sin título",
           libro_titulo:
             (Array.isArray(c.libros)

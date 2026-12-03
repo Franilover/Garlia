@@ -558,7 +558,7 @@ export function PanelLateral({
                         fontVariantNumeric: "tabular-nums",
                       }}
                     >
-                      {String(cap.orden).padStart(2, "0")}
+                      {String(cap.orden_capitulo ?? cap.orden).padStart(2, "0")}
                     </span>
                     {cap.titulo_capitulo}
                   </button>

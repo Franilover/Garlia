@@ -368,7 +368,7 @@ export default function Lector({
       const { data: indice, error: capsError } = await supabase
         .from("capitulos")
         .select(
-          `id, orden, titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
+          `id, orden, orden_capitulo, parte_id, titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
         )
         .eq("libro_id", libroId)
         .or(
@@ -391,6 +391,8 @@ export default function Lector({
       const capsValidas = rawList.map((c) => ({
         id: c.id,
         orden: c.orden,
+        orden_capitulo: (c as any).orden_capitulo ?? null,
+        parte_id: (c as any).parte_id ?? null,
         titulo_capitulo: c.titulo_capitulo,
         // Sin `contenido` a propósito — ver comentario del select de arriba.
         fecha_publicacion: c.fecha_publicacion,
