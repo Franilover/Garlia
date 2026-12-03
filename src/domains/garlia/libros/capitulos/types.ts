@@ -24,6 +24,7 @@ export interface CapituloScrollItem {
   orden_capitulo?: number | null;
   parte_id?: string | null;
   parte_orden?: number | null;
+  parte_titulo?: string | null;
   titulo_capitulo: string;
   /**
    * Opcional a propósito: el fetch de índice (todos los capítulos del

@@ -315,6 +315,194 @@ export function LugaresPanel({
 }
 
 /* ─────────────────────────────────────────────
+   Botón de un capítulo individual en el índice
+   ───────────────────────────────────────────── */
+function CapBtn({
+  cap,
+  esActual,
+  onSelectCap,
+}: {
+  cap: CapituloScrollItem;
+  esActual: boolean;
+  onSelectCap?: (id: string) => void;
+}) {
+  return (
+    <button
+      style={{
+        display: "block",
+        width: "100%",
+        textAlign: "left",
+        padding: "6px 10px",
+        borderRadius: 6,
+        border: "none",
+        background: esActual
+          ? "color-mix(in srgb, var(--primary) 10%, transparent)"
+          : "transparent",
+        cursor: "pointer",
+        transition: "background 0.12s",
+        color: esActual
+          ? "var(--primary)"
+          : "color-mix(in srgb, var(--primary) 45%, transparent)",
+        fontSize: 10,
+        fontFamily: "var(--font-mono)",
+        fontWeight: 700,
+        textTransform: "uppercase",
+        letterSpacing: "0.04em",
+        lineHeight: 1.4,
+      }}
+      onClick={() => onSelectCap?.(cap.id)}
+      onMouseEnter={(e) => {
+        if (!esActual)
+          e.currentTarget.style.background =
+            "color-mix(in srgb, var(--primary) 6%, transparent)";
+      }}
+      onMouseLeave={(e) => {
+        if (!esActual) e.currentTarget.style.background = "transparent";
+      }}
+    >
+      <span
+        style={{
+          fontSize: 8,
+          opacity: 0.35,
+          marginRight: 6,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {String(cap.orden_capitulo ?? cap.orden).padStart(2, "0")}
+      </span>
+      {cap.titulo_capitulo}
+    </button>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   Índice de capítulos agrupado por partes.
+   - Libros sin partes: lista plana (igual que antes).
+   - Libros con partes: encabezado de parte + caps bajo ella.
+   ───────────────────────────────────────────── */
+function IndiceCaps({
+  capitulos,
+  capIdActual,
+  onSelectCap,
+}: {
+  capitulos: CapituloScrollItem[];
+  capIdActual: string;
+  onSelectCap?: (id: string) => void;
+}) {
+  const tieneParts = capitulos.some((c) => c.parte_id != null);
+
+  if (!tieneParts) {
+    // Lista plana — libros sin partes
+    return (
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {capitulos.map((cap) => (
+          <CapBtn
+            key={cap.id}
+            cap={cap}
+            esActual={cap.id === capIdActual}
+            onSelectCap={onSelectCap}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  // Agrupar manteniendo el orden original de los caps
+  type Grupo = { parteId: string | null; titulo: string | null; orden: number | null; caps: CapituloScrollItem[] };
+  const grupos: Grupo[] = [];
+  const idx = new Map<string | null, number>(); // parteId → índice en grupos
+
+  for (const cap of capitulos) {
+    const pid = cap.parte_id ?? null;
+    if (!idx.has(pid)) {
+      idx.set(pid, grupos.length);
+      grupos.push({
+        parteId: pid,
+        titulo: (cap as any).parte_titulo ?? null,
+        orden: cap.parte_orden ?? null,
+        caps: [],
+      });
+    }
+    grupos[idx.get(pid)!].caps.push(cap);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      {grupos.map((g) => (
+        <div key={g.parteId ?? "__sin_parte__"}>
+          {/* Encabezado de parte — solo si tiene parte_id */}
+          {g.parteId != null && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "10px 10px 4px",
+              }}
+            >
+              {g.orden != null && (
+                <span
+                  style={{
+                    fontSize: 7,
+                    fontFamily: "var(--font-mono)",
+                    fontWeight: 800,
+                    letterSpacing: "0.18em",
+                    textTransform: "uppercase",
+                    color: "var(--accent, var(--primary))",
+                    opacity: 0.5,
+                    flexShrink: 0,
+                  }}
+                >
+                  P{g.orden}
+                </span>
+              )}
+              <div
+                style={{
+                  flex: 1,
+                  height: 1,
+                  background:
+                    "color-mix(in srgb, var(--primary) 10%, transparent)",
+                }}
+              />
+              {g.titulo && (
+                <span
+                  style={{
+                    fontSize: 7,
+                    fontFamily: "var(--font-mono)",
+                    fontWeight: 700,
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    color: "var(--primary)",
+                    opacity: 0.3,
+                    maxWidth: 120,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  title={g.titulo}
+                >
+                  {g.titulo}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Caps de esta parte */}
+          {g.caps.map((cap) => (
+            <CapBtn
+              key={cap.id}
+              cap={cap}
+              esActual={cap.id === capIdActual}
+              onSelectCap={onSelectCap}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
    Panel lateral izquierdo — compone Hero + fecha mundo + Lugares +
    Personajes + índice de capítulos + barra de progreso.
    ───────────────────────────────────────────── */
@@ -511,60 +699,11 @@ export function PanelLateral({
               ))}
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              {capitulos.map((cap) => {
-                const esActual = cap.id === capIdActual;
-                return (
-                  <button
-                    key={cap.id}
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "6px 10px",
-                      borderRadius: 6,
-                      border: "none",
-                      background: esActual
-                        ? "color-mix(in srgb, var(--primary) 10%, transparent)"
-                        : "transparent",
-                      cursor: "pointer",
-                      transition: "background 0.12s",
-                      color: esActual
-                        ? "var(--primary)"
-                        : "color-mix(in srgb, var(--primary) 45%, transparent)",
-                      fontSize: 10,
-                      fontFamily: "var(--font-mono)",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.04em",
-                      lineHeight: 1.4,
-                    }}
-                    onClick={() => onSelectCap?.(cap.id)}
-                    onMouseEnter={(e) => {
-                      if (!esActual)
-                        e.currentTarget.style.background =
-                          "color-mix(in srgb, var(--primary) 6%, transparent)";
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!esActual)
-                        e.currentTarget.style.background = "transparent";
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 8,
-                        opacity: 0.35,
-                        marginRight: 6,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {String(cap.orden_capitulo ?? cap.orden).padStart(2, "0")}
-                    </span>
-                    {cap.titulo_capitulo}
-                  </button>
-                );
-              })}
-            </div>
+            <IndiceCaps
+              capitulos={capitulos}
+              capIdActual={capIdActual}
+              onSelectCap={onSelectCap}
+            />
           )}
         </div>
       </div>
