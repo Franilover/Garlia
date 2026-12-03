@@ -598,33 +598,35 @@ export function PanelLateral({
           }}
         />
 
-        {/* Botón volver — arriba izquierda */}
-        <button
-          style={{
-            position: "absolute",
-            top: 12,
-            left: 14,
-            display: "flex",
-            alignItems: "center",
-            gap: 5,
-            border: "none",
-            background: "none",
-            cursor: "pointer",
-            color: "var(--primary)",
-            fontSize: 9,
-            fontFamily: "var(--font-mono)",
-            letterSpacing: "0.16em",
-            textTransform: "uppercase",
-            opacity: 0.55,
-            transition: "opacity 0.15s",
-            textShadow: "0 1px 6px var(--bg-main)",
-          }}
-          onClick={onVolver}
-          onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-          onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.55")}
-        >
-          ← Volver
-        </button>
+        {/* Botón volver — solo desktop */}
+        {!isMobile && (
+          <button
+            style={{
+              position: "absolute",
+              top: 12,
+              left: 14,
+              display: "flex",
+              alignItems: "center",
+              gap: 5,
+              border: "none",
+              background: "none",
+              cursor: "pointer",
+              color: "var(--primary)",
+              fontSize: 9,
+              fontFamily: "var(--font-mono)",
+              letterSpacing: "0.16em",
+              textTransform: "uppercase",
+              opacity: 0.55,
+              transition: "opacity 0.15s",
+              textShadow: "0 1px 6px var(--bg-main)",
+            }}
+            onClick={onVolver}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.55")}
+          >
+            ← Volver
+          </button>
+        )}
       </div>
 
       {/* Fecha del mundo — justo debajo de la imagen del narrador */}
@@ -665,14 +667,20 @@ export function PanelLateral({
           </div>
         )}
 
-        {/* Separador */}
-        <div
-          style={{
-            margin: "10px 16px 4px",
-            height: 1,
-            background: border.replace("1px solid ", ""),
-          }}
-        />
+        {/* Separador — solo si hay metadata visible encima */}
+        {!loading && !esExtra && capActual && (
+          ((capActual as any).reinos_ids?.length > 0 ||
+            (capActual as any).ciudades_ids?.length > 0 ||
+            personajesIds.length > 0) && (
+            <div
+              style={{
+                margin: "10px 16px 4px",
+                height: 1,
+                background: border.replace("1px solid ", ""),
+              }}
+            />
+          )
+        )}
 
         {/* Índice */}
         <div style={{ padding: "0 8px 16px" }}>
