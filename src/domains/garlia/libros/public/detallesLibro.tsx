@@ -291,6 +291,7 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
   const [libroId, setLibroId] = useState<string | null>(null);
   const [capitulos, setCapitulos] = useState<Capitulo[]>([]);
   const [partes, setPartes] = useState<Parte[]>([]);
+  const capParteMapRef = useRef<Map<string, { parte_id: string; orden_capitulo: number | null }>>(new Map());
   const [capituloProximo, setCapituloProximo] = useState<
     CapituloProximo | null | false
   >(null);
@@ -415,40 +416,47 @@ export default function LibroDetalle({ slug }: { slug?: string } = {}) {
       setLibroId(libroData.id);
       setLoading(false);
 
-      // ── Partes del libro ────────────────────────────────────────────────────
+      // ── Partes del libro (con asignaciones de caps en un solo join) ─────────
       const { data: partesData } = await supabase
         .from("partes_libro")
-        .select("id, orden, titulo")
+        .select("id, orden, titulo, capitulos(id, orden_capitulo)")
         .eq("libro_id", libroData.id)
         .order("orden", { ascending: true });
-      if (mounted && partesData) setPartes(partesData as Parte[]);
+
+      if (mounted && partesData) {
+        setPartes(partesData as Parte[]);
+        // Construir mapa parteId/ordenCapitulo por cap.id desde el join
+        const mapPorCapId = new Map<string, { parte_id: string; orden_capitulo: number | null }>();
+        for (const parte of partesData) {
+          for (const cap of ((parte as any).capitulos ?? [])) {
+            mapPorCapId.set(cap.id, {
+              parte_id: parte.id,
+              orden_capitulo: cap.orden_capitulo ?? null,
+            });
+          }
+        }
+        // Guardar mapa para enriquecer caps cuando estén listos
+        capParteMapRef.current = mapPorCapId;
+      }
 
       const esLibroRico = libroData.categoria === "Libro";
 
       // ── Capítulos: Dexie-first → Supabase en background ────────────────────
       const caps = await loadCapitulos(libroData.id, (frescos) => {
         if (!mounted) return;
-        // partesPorCapId puede no estar listo aún en el pass de Dexie — se
-        // sobreescribirá con datos enriquecidos cuando llegue Supabase
-        setCapitulos(frescos as Capitulo[]);
-        if (esLibroRico) void cargarEntidades(frescos as Capitulo[], mounted);
+        const enriched = (frescos as Capitulo[]).map((c) => ({
+          ...c,
+          ...capParteMapRef.current.get(c.id),
+        }));
+        setCapitulos(enriched);
+        if (esLibroRico) void cargarEntidades(enriched, mounted);
       });
 
       if (!mounted) return;
 
-      // ── Enriquecer caps con parte_id y orden_capitulo (no incluidos en syncEngine) ─
-      const { data: capsPartes } = await supabase
-        .from("capitulos")
-        .select("id, parte_id, orden_capitulo")
-        .eq("libro_id", libroData.id);
-
-      const partesPorCapId = new Map<string, { parte_id: string | null; orden_capitulo: number | null }>();
-      for (const row of (capsPartes ?? [])) {
-        partesPorCapId.set(row.id, { parte_id: row.parte_id ?? null, orden_capitulo: row.orden_capitulo ?? null });
-      }
-
+      // Enriquecer con el mapa construido desde el join de partes (sin query extra)
       const enrichCaps = (cs: Capitulo[]) =>
-        cs.map((c) => ({ ...c, ...partesPorCapId.get(c.id) }));
+        cs.map((c) => ({ ...c, ...capParteMapRef.current.get(c.id) }));
 
       setCapitulos(enrichCaps(caps as Capitulo[]));
       if (mounted) setLoadingCaps(false);
