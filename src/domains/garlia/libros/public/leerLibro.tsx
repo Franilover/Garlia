@@ -753,20 +753,7 @@ export default function Lector({
         <Vignette />
 
         {/* Indicador de capítulo activo */}
-        {activeCapTitle && (
-          <div
-            className="hidden md:flex sticky top-0 z-30 items-center justify-between gap-3 px-8 py-2.5 pointer-events-none"
-            style={{
-              background:
-                "linear-gradient(to bottom, color-mix(in srgb, var(--bg-main) 90%, transparent), transparent)",
-            }}
-          >
-            <span className="text-micro font-black uppercase tracking-[0.2em] text-primary/25 italic truncate max-w-sm">
-              {activeCapTitle}
-            </span>
 
-          </div>
-        )}
 
         {/* Padding top en móvil */}
         <div className="md:hidden h-12" />
