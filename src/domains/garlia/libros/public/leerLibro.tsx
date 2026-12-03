@@ -468,10 +468,7 @@ export default function Lector({
   // Con parte → "Parte 2 · Cap. 1 — Título"
   // Sin parte → "11. Título"
   const capLabel = (cap: CapituloScrollItem): string => {
-    if (cap.parte_orden != null && cap.orden_capitulo != null) {
-      return `Parte ${cap.parte_orden} · Cap. ${cap.orden_capitulo} — ${cap.titulo_capitulo}`;
-    }
-    return `${cap.orden}. ${cap.titulo_capitulo}`;
+    return cap.titulo_capitulo;
   };
 
   // ── Efecto B: resolver capId a partir de ordenParam ─────────────────────────
