@@ -13,6 +13,7 @@ export interface CapituloLista {
   orden: number;
   orden_capitulo?: number | null;
   parte_id?: string | null;
+  parte_orden?: number | null;
   fecha_publicacion: string;
   titulo_capitulo?: string;
 }
@@ -22,6 +23,7 @@ export interface CapituloScrollItem {
   orden: number;
   orden_capitulo?: number | null;
   parte_id?: string | null;
+  parte_orden?: number | null;
   titulo_capitulo: string;
   /**
    * Opcional a propósito: el fetch de índice (todos los capítulos del

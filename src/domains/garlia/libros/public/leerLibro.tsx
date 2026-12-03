@@ -368,7 +368,7 @@ export default function Lector({
       const { data: indice, error: capsError } = await supabase
         .from("capitulos")
         .select(
-          `id, orden, orden_capitulo, parte_id, titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
+          `id, orden, orden_capitulo, parte_id, parte:partes_libro!parte_id(orden), titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
         )
         .eq("libro_id", libroId)
         .or(
@@ -393,6 +393,7 @@ export default function Lector({
         orden: c.orden,
         orden_capitulo: (c as any).orden_capitulo ?? null,
         parte_id: (c as any).parte_id ?? null,
+        parte_orden: (c as any).parte?.orden ?? (c as any).parte?.[0]?.orden ?? null,
         titulo_capitulo: c.titulo_capitulo,
         // Sin `contenido` a propósito — ver comentario del select de arriba.
         fecha_publicacion: c.fecha_publicacion,
@@ -451,6 +452,18 @@ export default function Lector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slugParam]);
 
+  // ── Helper: parámetro canónico de URL para un cap ───────────────────────────
+  // "2.1" si tiene parte asignada, "11" (orden global) si no.
+  const canonicalParam = (cap: CapituloScrollItem): string => {
+    if (
+      cap.parte_orden != null &&
+      cap.orden_capitulo != null
+    ) {
+      return `${cap.parte_orden}.${cap.orden_capitulo}`;
+    }
+    return String(cap.orden);
+  };
+
   // ── Efecto B: resolver capId a partir de ordenParam ─────────────────────────
   // Se dispara al navegar entre capítulos (ordenParam cambia) o cuando los
   // capítulos terminan de cargar. A propósito NO toca `loading`: por eso
@@ -465,8 +478,19 @@ export default function Lector({
       // URL legacy con UUID → encontrar el cap por ID
       capActivo =
         capitulos.find((c) => c.id === ordenParam) ?? capitulos[0] ?? null;
+    } else if (/^\d+\.\d+$/.test(ordenParam)) {
+      // Formato "X.Y" → parte_orden === X y orden_capitulo === Y
+      const [pStr, cStr] = ordenParam.split(".");
+      const pOrd = parseInt(pStr, 10);
+      const cOrd = parseInt(cStr, 10);
+      capActivo =
+        capitulos.find(
+          (c) => c.parte_orden === pOrd && c.orden_capitulo === cOrd,
+        ) ??
+        capitulos[0] ??
+        null;
     } else {
-      // URL numérica normal → buscar por número de orden
+      // URL numérica global (legado) → buscar por orden global
       const n = parseInt(ordenParam, 10);
       capActivo =
         (!isNaN(n) ? capitulos.find((c) => c.orden === n) : null) ??
@@ -475,17 +499,16 @@ export default function Lector({
     }
     if (!capActivo) return;
 
-    // Canonicalizar URL si el parámetro no era el número de orden correcto
-    // (link legacy con UUID, o número fuera de rango).
-    if (ordenParam !== String(capActivo.orden)) {
-      router.replace(rutaLeer(slugCanonico, capActivo.orden), {
-        scroll: false,
-      });
+    // Canonicalizar URL si el parámetro no coincide con el formato correcto
+    // (link legacy con UUID, número global en un libro con partes, etc.).
+    const canonical = canonicalParam(capActivo);
+    if (ordenParam !== canonical) {
+      router.replace(rutaLeer(slugCanonico, canonical), { scroll: false });
     }
 
     hasScrolled.current = false;
     setCapId(capActivo.id);
-    setActiveCapTitle(`${capActivo.orden}. ${capActivo.titulo_capitulo}`);
+    setActiveCapTitle(`${canonical}. ${capActivo.titulo_capitulo}`);
   }, [ordenParam, capitulos, slugCanonico, router]);
 
   // ── Navegación entre capítulos ─────────────────────────────────────────────
@@ -494,7 +517,7 @@ export default function Lector({
     (targetCapId: string) => {
       const cap = capitulos.find((c) => c.id === targetCapId);
       if (!cap) return;
-      const url = rutaLeer(slugParam, cap.orden);
+      const url = rutaLeer(slugParam, canonicalParam(cap));
       // IMPORTANTE: el lector solo monta un capítulo a la vez (nunca todos).
       // El destino ya está disponible como METADATA en `capitulos` (cargado
       // por el Efecto A), sin necesidad de una navegación completa — pero su
@@ -512,7 +535,7 @@ export default function Lector({
       // generateMetadata en page.tsx) sin pasar por ese ciclo.
       window.history.pushState(null, "", url);
       setCapId(targetCapId);
-      setActiveCapTitle(`${cap.orden}. ${cap.titulo_capitulo}`);
+      setActiveCapTitle(`${canonicalParam(cap)}. ${cap.titulo_capitulo}`);
       hasScrolled.current = false;
       requestAnimationFrame(() => {
         document
