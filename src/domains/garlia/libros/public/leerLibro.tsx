@@ -816,16 +816,7 @@ export default function Lector({
         {!loading && capActual && contenidoListo && (
           <footer className="max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
 
-            {esExtra ? (
-              /* Poemario / extra: solo botón volver al índice, sin anterior/siguiente */
-              <button
-                className="flex items-center gap-2 text-primary/40 hover:text-primary font-black text-micro uppercase tracking-widest transition-all"
-                onClick={() => router.push(rutaLibro(slugParam))}
-              >
-                <List size={16} /> Índice
-              </button>
-            ) : (
-              /* Novela / libro: navegación anterior + índice + siguiente */
+              /* Navegación anterior + siguiente */
               <div className="flex items-center justify-between w-full gap-4">
                 {capAnterior ? (
                   <button
@@ -838,13 +829,6 @@ export default function Lector({
                   <div />
                 )}
 
-                <button
-                  className="flex items-center gap-2 text-primary/40 hover:text-primary font-black text-micro uppercase tracking-widest transition-all"
-                  onClick={() => router.push(rutaLibro(slugParam))}
-                >
-                  <List size={16} /> Índice
-                </button>
-
                 {capSiguiente ? (
                   <button
                     className="flex items-center gap-2 text-primary/40 hover:text-primary font-black text-micro uppercase tracking-widest transition-all"
@@ -856,7 +840,6 @@ export default function Lector({
                   <div />
                 )}
               </div>
-            )}
           </footer>
         )}
       </div>

@@ -10,7 +10,7 @@ import { useDesbloquearReinos, ReinosDesbloqueadosToast } from "@/domains/garlia
 import { supabase } from "@/infra/supabase/supabase";
 
 import { ContenidoInteractivo } from "./ContenidoInteractivo";
-import { FinCapituloSeparador, InicioCapituloSeparador } from "./LectorUI";
+
 
 
 /**
@@ -284,7 +284,6 @@ export function CapituloScrollBlock({ cap, onNavigate, esExtra = false, haySegSi
           )}
         </header>
 
-        <InicioCapituloSeparador />
 
         <div className="min-h-[20vh]">
           <ContenidoInteractivo
@@ -293,8 +292,6 @@ export function CapituloScrollBlock({ cap, onNavigate, esExtra = false, haySegSi
             onNavigate={onNavigate}
           />
         </div>
-
-        <FinCapituloSeparador cap={cap} ocultar={true} onVisible={() => {}} />
       </article>
     </div>
   );
