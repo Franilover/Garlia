@@ -368,7 +368,7 @@ export default function Lector({
       const { data: indice, error: capsError } = await supabase
         .from("capitulos")
         .select(
-          `id, orden, orden_capitulo, parte_id, parte:partes_libro!parte_id(orden,titulo), titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
+          `id, orden, orden_capitulo, parte_id, parte:partes_libro!parte_id(orden), titulo_capitulo, fecha_publicacion, dia_absoluto, visibilidad, personajes_ids, reinos_ids, ciudades_ids, libros(titulo), narrador:personajes!narrador_id(id, nombre, img_url)`,
         )
         .eq("libro_id", libroId)
         .or(
@@ -394,7 +394,6 @@ export default function Lector({
         orden_capitulo: (c as any).orden_capitulo ?? null,
         parte_id: (c as any).parte_id ?? null,
         parte_orden: (c as any).parte?.orden ?? (c as any).parte?.[0]?.orden ?? null,
-        parte_titulo: (c as any).parte?.titulo ?? (c as any).parte?.[0]?.titulo ?? null,
         titulo_capitulo: c.titulo_capitulo,
         // Sin `contenido` a propósito — ver comentario del select de arriba.
         fecha_publicacion: c.fecha_publicacion,
@@ -465,6 +464,16 @@ export default function Lector({
     return String(cap.orden);
   };
 
+  // Etiqueta legible para el header del lector.
+  // Con parte → "Parte 2 · Cap. 1 — Título"
+  // Sin parte → "11. Título"
+  const capLabel = (cap: CapituloScrollItem): string => {
+    if (cap.parte_orden != null && cap.orden_capitulo != null) {
+      return `Parte ${cap.parte_orden} · Cap. ${cap.orden_capitulo} — ${cap.titulo_capitulo}`;
+    }
+    return `${cap.orden}. ${cap.titulo_capitulo}`;
+  };
+
   // ── Efecto B: resolver capId a partir de ordenParam ─────────────────────────
   // Se dispara al navegar entre capítulos (ordenParam cambia) o cuando los
   // capítulos terminan de cargar. A propósito NO toca `loading`: por eso
@@ -509,7 +518,7 @@ export default function Lector({
 
     hasScrolled.current = false;
     setCapId(capActivo.id);
-    setActiveCapTitle(`${canonical}. ${capActivo.titulo_capitulo}`);
+    setActiveCapTitle(capLabel(capActivo));
   }, [ordenParam, capitulos, slugCanonico, router]);
 
   // ── Navegación entre capítulos ─────────────────────────────────────────────
@@ -536,7 +545,7 @@ export default function Lector({
       // generateMetadata en page.tsx) sin pasar por ese ciclo.
       window.history.pushState(null, "", url);
       setCapId(targetCapId);
-      setActiveCapTitle(`${canonicalParam(cap)}. ${cap.titulo_capitulo}`);
+      setActiveCapTitle(capLabel(cap));
       hasScrolled.current = false;
       requestAnimationFrame(() => {
         document
@@ -610,7 +619,7 @@ export default function Lector({
       ([entry]) => {
         if (entry.isIntersecting) {
           const cap = capitulos.find((c) => c.id === capId);
-          if (cap) setActiveCapTitle(`${cap.orden}. ${cap.titulo_capitulo}`);
+          if (cap) setActiveCapTitle(capLabel(cap));
         }
       },
       { root: container, threshold: 0.15, rootMargin: "-10% 0px -60% 0px" },
