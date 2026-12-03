@@ -814,34 +814,7 @@ export default function Lector({
 
         {/* Footer de navegación */}
         {!loading && capActual && contenidoListo && (
-          <footer className="md:hidden max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
-            <div className="flex items-center gap-4 w-full max-w-xs">
-              <div
-                className="flex-1 h-px"
-                style={{
-                  background:
-                    "linear-gradient(to right, transparent, color-mix(in srgb, var(--primary) 20%, transparent))",
-                }}
-              />
-              {!capSiguiente && (
-                <span
-                  className="font-serif text-base"
-                  style={{
-                    color:
-                      "color-mix(in srgb, var(--primary) 30%, transparent)",
-                  }}
-                >
-                  — Fin —
-                </span>
-              )}
-              <div
-                className="flex-1 h-px"
-                style={{
-                  background:
-                    "linear-gradient(to left, transparent, color-mix(in srgb, var(--primary) 20%, transparent))",
-                }}
-              />
-            </div>
+          <footer className="max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
 
             {esExtra ? (
               /* Poemario / extra: solo botón volver al índice, sin anterior/siguiente */
