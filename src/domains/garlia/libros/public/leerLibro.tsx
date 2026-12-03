@@ -816,7 +816,6 @@ export default function Lector({
         {!loading && capActual && contenidoListo && (
           <footer className="max-w-2xl mx-auto px-6 pb-20 pt-4 flex flex-col items-center gap-6">
 
-              /* Navegación anterior + siguiente */
               <div className="flex items-center justify-between w-full gap-4">
                 {capAnterior ? (
                   <button
