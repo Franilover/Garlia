@@ -492,14 +492,14 @@ const PanelEditor = ({
         );
         // Mantenemos el draft (IndexedDB local) para no perder lo que sea
         // que el usuario tenga en pantalla, pero NO tocamos el servidor.
-        draft.save(val);
+        try { draft.save(val); } catch { /* cuota de localStorage llena — se ignora, el guardado real no depende de esto */ }
         setSaveStatus("pending");
         return;
       }
 
       isSavingRef.current = true;
       setSaveStatus("saving");
-      draft.save(val);
+      try { draft.save(val); } catch { /* cuota de localStorage llena — continuamos igual, capUpdateContenido no depende del draft */ }
 
       // Optimistic update con objeto completo del estado (sin ir a Dexie)
       setCap((prev) =>
@@ -587,7 +587,17 @@ const PanelEditor = ({
         return;
       }
       setContenido(val);
-      draft.save(val);
+      try {
+        draft.save(val);
+      } catch {
+        // localStorage lleno — intentar limpiar drafts de otros capítulos y reintentar
+        try {
+          Object.keys(localStorage)
+            .filter((k) => k.startsWith("cap-draft-") && k !== `cap-draft-${capId}`)
+            .forEach((k) => localStorage.removeItem(k));
+          draft.save(val);
+        } catch { /* si sigue sin poder, ignorar — el guardado en Supabase/Dexie continúa igual */ }
+      }
       setSaveStatus("saving");
       clearTimeout(timer.current);
       // Si ya hay un guardado en curso, no programamos un setTimeout que
