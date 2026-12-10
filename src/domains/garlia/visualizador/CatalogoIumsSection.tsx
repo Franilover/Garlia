@@ -40,17 +40,28 @@ function TarjetaIumMini({
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition-colors ${
+      className={`group flex flex-col items-center gap-1.5 rounded-xl border px-3 py-2.5 text-center transition-all ${
         activo
-          ? "border-primary/40 bg-primary/5"
-          : "border-primary/10 hover:border-primary/25"
+          ? "border-primary/40 bg-primary/[0.07] shadow-sm"
+          : "border-primary/10 hover:border-primary/25 hover:bg-primary/[0.02]"
       }`}
     >
       <IumVisual particulas={item.particulas} size={56} showToggle={false} geometria={item.geometria ?? undefined} />
-      <span className="text-[11px] font-bold text-primary/80">{item.ium.nombre}</span>
+      <span
+        className={`text-[11px] font-bold transition-colors ${
+          activo ? "text-primary/95" : "text-primary/75 group-hover:text-primary/90"
+        }`}
+      >
+        {item.ium.nombre}
+      </span>
       <span className="text-[9px] uppercase tracking-wide text-primary/40">
         {item.particulas.length} partícula(s)
       </span>
+      {!item.config ? (
+        <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-amber-600/70">
+          sin config
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -69,11 +80,11 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
   const { ium, config, geometriaNombre, letras } = item;
 
   return (
-    <div className="rounded-2xl border border-primary/10 p-4">
+    <div className="rounded-2xl border border-primary/10 p-5">
       <div className="flex items-center gap-3">
         <IumVisual particulas={item.particulas} size={72} showToggle={false} geometria={item.geometria ?? undefined} />
-        <div>
-          <div className="text-[15px] font-black text-primary/90">{ium.nombre}</div>
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-black text-primary/90">{ium.nombre}</div>
           <div className="text-[11px] text-primary/50">{ium.detalle}</div>
         </div>
       </div>
@@ -90,15 +101,15 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
 
       {config ? (
         <>
-          <div className="mt-4 rounded-xl bg-primary/5 p-3">
+          <div className="mt-4 rounded-xl bg-primary/5 p-3.5">
             <div className="text-[10px] font-black uppercase tracking-widest text-primary/50">Qué hace</div>
-            <p className="mt-1 text-[13px] leading-relaxed text-primary/85">{config.descripcion}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-primary/85">{config.descripcion}</p>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-primary/10 p-3">
+            <div className="rounded-xl border border-sky-500/15 bg-sky-500/[0.03] p-3.5">
               <StatusPill>Rol con Eterium</StatusPill>
-              <div className="mt-2 space-y-0.5">
+              <div className="mt-2.5 space-y-0.5">
                 <FilaDato label="Etapa" value={config.etapa_eterium} />
                 <FilaDato label="Dependencia" value={config.dependencia_eterium ?? "Ninguna"} />
                 <FilaDato
@@ -107,9 +118,9 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
                 />
               </div>
             </div>
-            <div className="rounded-xl border border-primary/10 p-3">
+            <div className="rounded-xl border border-violet-500/15 bg-violet-500/[0.03] p-3.5">
               <StatusPill>Rol con Garin</StatusPill>
-              <div className="mt-2 space-y-0.5">
+              <div className="mt-2.5 space-y-0.5">
                 <FilaDato label="Régimen" value={config.regimenGarinNombre ?? config.regimen_garin} />
                 <FilaDato
                   label="Modo de acoplamiento"
@@ -120,8 +131,8 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
           </div>
         </>
       ) : (
-        <div className="mt-4 rounded-xl border border-dashed border-primary/15 p-3 text-[12px] text-primary/50">
-          Este IUM todavía no tiene fila en <code>iums_configuraciones_funcionales</code> — no se
+        <div className="mt-4 rounded-xl border border-dashed border-amber-500/20 bg-amber-500/[0.03] p-3.5 text-[12px] text-primary/60">
+          Este IUM todavía no tiene fila en <code className="rounded bg-primary/10 px-1 py-0.5 text-[11px]">iums_configuraciones_funcionales</code> — no se
           puede mostrar su función ni su rol en Eterium/Garin hasta que se cargue ese dato.
         </div>
       )}
@@ -132,8 +143,35 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
 export function CatalogoIumsSection() {
   const { loading, empty, eje, setEje, grupos, iumSelId, setIumSelId, iumSel } = useCatalogoIumsRoute();
 
+  const totalIums = grupos.reduce((acc, g) => acc + g.iums.length, 0);
+  const sinConfigurar = grupos.reduce(
+    (acc, g) => acc + g.iums.filter((i) => !i.config).length,
+    0,
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-widest text-primary/35">
+            Catálogo IUMs
+          </p>
+          <p className="mt-0.5 text-[12px] text-primary/50">
+            Agrupá todos los IUMs por un eje para ver similitudes y rol en Eterium/Garin de un vistazo.
+          </p>
+        </div>
+        {!loading && totalIums > 0 ? (
+          <div className="flex items-center gap-2">
+            <StatusPill>{totalIums} IUMs</StatusPill>
+            {sinConfigurar > 0 ? (
+              <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-600/80">
+                {sinConfigurar} sin configurar
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
       <div>
         <div className="mb-2 text-[10px] font-black uppercase tracking-widest text-primary/40">
           Agrupar por
@@ -151,10 +189,10 @@ export function CatalogoIumsSection() {
 
       {!loading && grupos.length > 0 ? (
         <div className="grid grid-cols-[1.4fr_1fr] gap-4">
-          <div className="space-y-4">
+          <div className="space-y-3">
             {grupos.map((grupo) => (
-              <div key={grupo.valor} className="rounded-2xl border border-primary/10 p-3">
-                <div className="mb-2 flex items-center gap-2">
+              <div key={grupo.valor} className="rounded-2xl border border-primary/10 p-3.5">
+                <div className="mb-2.5 flex items-center gap-2">
                   <span className="text-[12px] font-black text-primary/80">{grupo.label}</span>
                   <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary/50">
                     {grupo.iums.length}
