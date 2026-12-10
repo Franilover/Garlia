@@ -103,6 +103,7 @@ import { TriangleATS, HexagonoATS, type EntidadATS, type EntidadEjes } from "./T
 // cambia qué SVG dibuja.
 import { ParticulaVisual, IumVisual } from "@/domains/garlia/fisica/ParticulaVisual";
 import { MapaUniversalSection } from "./MapaUniversalSection";
+import { CatalogoIumsSection } from "./CatalogoIumsSection";
 // LaboratorioPropiedadesSection (VIS-17) ya NO se importa acá — se movió a
 // worldbuilder/WorldbuilderPage.tsx (grupo "Lab"), ver comentario en
 // navGroups más abajo. El componente sigue en materiales/ sin cambios.
@@ -124,6 +125,7 @@ type SectionKey =
   | "oris"
   | "runas"
   | "process"
+  | "catalogoIums" // Catálogo IUMs — agrupación por geometría/acoplamiento/función/rol Eterium-Garin
   // pendientes de diseño (placeholder) — nombre real de Supabase
   | "comparacion" // VIS-18
   | "propagacion" // VIS-06
@@ -221,6 +223,7 @@ const navGroups: NavGroup[] = [
       // worldbuilder/WorldbuilderPage.tsx — nunca en los dos lugares a la
       // vez.
       { key: "runas", label: "Runa → Mecanismo → Fenómeno", visId: "VIS-09", icon: <CircleDot size={15} />, implementado: true },
+      { key: "catalogoIums", label: "Catálogo IUMs", visId: "VIS-PENDIENTE-CATALOGO", icon: <Layers3 size={15} />, implementado: true },
       // Sandbox (VIS-17-SANDBOX) retirado del nav (2026-09-17): fusionado
       // dentro de "Interacción" (VIS-05, más abajo en este mismo grupo),
       // que ahora es el hub único del Sandbox — crear/cargar/descartar
@@ -3845,6 +3848,8 @@ function VisualizadorPage() {
             {active === "compatibilidad" ? <CompatibilidadSection /> : null}
 
             {active === "interaccion" ? <InteraccionSection /> : null}
+
+            {active === "catalogoIums" ? <CatalogoIumsSection /> : null}
 
             {active === "ats" ? (
               <>
