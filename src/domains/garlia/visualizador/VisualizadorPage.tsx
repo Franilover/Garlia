@@ -249,7 +249,7 @@ const navItems = navGroups.flatMap((g) => g.items);
 // ajustarlos acá sube la respiración de todo el visualizador de una vez,
 // sin tener que tocar cada sección individualmente.
 
-function StatusPill({ children }: { children: React.ReactNode }) {
+export function StatusPill({ children }: { children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center rounded-full border border-primary/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-primary/50">
       {children}
@@ -461,7 +461,7 @@ function BarraDivergente({ label, value, max }: { label: string; value: number; 
  *  catálogo — mismo patrón repetido en Material/Estructura/Reactividad/
  *  Oris/Runas/Proceso: evita reimplementar un <select> feo por sección y
  *  hace el visualizador tangiblemente más interactivo (clic para explorar). */
-function ChipSelector<T>({
+export function ChipSelector<T>({
   items,
   active,
   getKey,
@@ -535,7 +535,7 @@ function SelectDropdown<T>({
   );
 }
 
-function LoadingRow() {
+export function LoadingRow() {
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-primary/10 p-5 text-xs font-bold text-primary/35">
       <span className="h-2 w-2 animate-pulse rounded-full bg-primary/40" />
@@ -544,7 +544,7 @@ function LoadingRow() {
   );
 }
 
-function EmptyRow({ children }: { children: React.ReactNode }) {
+export function EmptyRow({ children }: { children: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed border-primary/15 p-5 text-xs leading-5 text-primary/40">
       {children}
