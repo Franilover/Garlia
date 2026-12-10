@@ -24,7 +24,13 @@
 import React from "react";
 
 import { IumVisual } from "@/domains/garlia/fisica/ParticulaVisual";
-import { useCatalogoIumsRoute, EJES_AGRUPACION, type IumEnCatalogo } from "./routes/useCatalogoIumsRoute";
+import {
+  useCatalogoIumsRoute,
+  EJES_AGRUPACION,
+  EJES_ESTUDIO,
+  type IumEnCatalogo,
+  type ModoCatalogoIums,
+} from "./routes/useCatalogoIumsRoute";
 import { ChipSelector, EmptyRow, LoadingRow, StatusPill } from "./VisualizadorPage";
 
 function TarjetaIumMini({
@@ -63,6 +69,32 @@ function TarjetaIumMini({
         </span>
       ) : null}
     </button>
+  );
+}
+
+const TABS_MODO: { key: ModoCatalogoIums; label: string; blurb: string }[] = [
+  { key: "catalogo", label: "Catálogo", blurb: "Agrupá todos los IUMs por un eje para ver similitudes y rol en Eterium/Garin de un vistazo." },
+  { key: "estudio", label: "Estudio", blurb: "Para aprenderte tu propia física: empezá por lo simple y agrupá por familia de acoplamiento, como armarías una guía de examen." },
+];
+
+function TabModo({ modo, setModo }: { modo: ModoCatalogoIums; setModo: (m: ModoCatalogoIums) => void }) {
+  return (
+    <div className="inline-flex gap-1 rounded-full border border-primary/10 p-1">
+      {TABS_MODO.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          onClick={() => setModo(t.key)}
+          className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
+            modo === t.key
+              ? "bg-primary/10 text-primary/90"
+              : "text-primary/45 hover:text-primary/70"
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -141,7 +173,8 @@ function PanelDetalleIum({ item }: { item: IumEnCatalogo | null }) {
 }
 
 export function CatalogoIumsSection() {
-  const { loading, empty, eje, setEje, grupos, iumSelId, setIumSelId, iumSel } = useCatalogoIumsRoute();
+  const { loading, empty, modo, setModo, eje, setEje, grupos, iumSelId, setIumSelId, iumSel } =
+    useCatalogoIumsRoute();
 
   const totalIums = grupos.reduce((acc, g) => acc + g.iums.length, 0);
   const sinConfigurar = grupos.reduce(
@@ -149,16 +182,17 @@ export function CatalogoIumsSection() {
     0,
   );
 
+  const tabActiva = TABS_MODO.find((t) => t.key === modo) ?? TABS_MODO[0];
+  const ejesDisponibles = modo === "estudio" ? EJES_ESTUDIO : EJES_AGRUPACION;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-primary/35">
-            Catálogo IUMs
+            {tabActiva.label === "Estudio" ? "Estudio · Catálogo IUMs" : "Catálogo IUMs"}
           </p>
-          <p className="mt-0.5 text-[12px] text-primary/50">
-            Agrupá todos los IUMs por un eje para ver similitudes y rol en Eterium/Garin de un vistazo.
-          </p>
+          <p className="mt-0.5 text-[12px] text-primary/50">{tabActiva.blurb}</p>
         </div>
         {!loading && totalIums > 0 ? (
           <div className="flex items-center gap-2">
@@ -172,13 +206,15 @@ export function CatalogoIumsSection() {
         ) : null}
       </div>
 
+      <TabModo modo={modo} setModo={setModo} />
+
       <div>
         <div className="mb-2 text-[10px] font-black uppercase tracking-widest text-primary/40">
           Agrupar por
         </div>
         <ChipSelector
-          items={EJES_AGRUPACION}
-          active={EJES_AGRUPACION.find((e) => e.key === eje) ?? null}
+          items={ejesDisponibles}
+          active={ejesDisponibles.find((e) => e.key === eje) ?? null}
           getKey={(e) => e.key}
           getLabel={(e) => e.label}
           onSelect={(e) => setEje(e.key)}
